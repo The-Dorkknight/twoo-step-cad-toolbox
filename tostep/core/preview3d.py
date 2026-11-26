@@ -32,7 +32,11 @@ def step_preview(path, max_tris=250_000):
     shape = core.read_step(path)
     box = Bnd_Box(); core._S(BRepBndLib, "Add")(shape, box)
     diag = box.CornerMin().Distance(box.CornerMax()) if not box.IsVoid() else 1.0
-    BRepMesh_IncrementalMesh(shape, max(diag * 1.5e-3, 1e-3), False, 0.35, True)
+    try:
+        from tostep.plugins.mesh2step.classic import mesh_shape   # (never meshes without end; see there)
+        mesh_shape(shape, max(diag * 1.5e-3, 1e-3), 0.35)
+    except ImportError:
+        BRepMesh_IncrementalMesh(shape, max(diag * 1.5e-3, 1e-3), False, 0.35, True)
     P, C = [], []
     counts = {k: 0 for k in COL}
     rng = np.random.default_rng(7)

@@ -269,3 +269,31 @@ class JobLogSaved(unittest.TestCase):
         txt = open(os.path.join(d, "part.log.txt"), encoding="utf-8").read()
         self.assertIn("one\ntwo", txt)
         self.assertEqual(job["log_saved"], os.path.join(d, "part.log.txt"))
+
+
+class SampledFaceMesh(unittest.TestCase):
+    """0.11.4: a face the mesher leaves short is drawn from its own surface (the real S99 scan's STEP had swept
+    faces, 25 % of its surface, that OpenCASCADE would not draw: holes in the preview, a false 0.33 / 5.2 mm)."""
+
+    def test_sampled_mesh_covers_a_curved_face_with_a_hole(self):
+        from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+        from OCP.gp import gp_Ax2, gp_Pnt, gp_Dir
+        from OCP.TopAbs import TopAbs_FACE
+        from OCP.GProp import GProp_GProps
+        from OCP.BRepGProp import BRepGProp
+        from tostep.plugins.mesh2step import classic as c
+        big = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 10.0, 30.0).Shape()
+        hole = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(-20, 0, 15), gp_Dir(1, 0, 0)), 3.0, 40.0).Shape()
+        shape = BRepAlgoAPI_Cut(big, hole).Shape()
+        done = 0
+        for f in c._explore(shape, TopAbs_FACE):
+            face = c._cast("Face", f)
+            if c.BRepAdaptor_Surface(face).GetType().name.endswith("Cylinder") and done == 0:
+                g = GProp_GProps(); c._S(BRepGProp, "SurfaceProperties")(face, g)
+                r = c._sampled_face_mesh(face, 0.02)
+                self.assertIsNotNone(r)
+                area = trimesh.Trimesh(r[0], r[1], process=False).area
+                self.assertAlmostEqual(area / abs(g.Mass()), 1.0, delta=0.04)
+                done = 1
+        self.assertEqual(done, 1)

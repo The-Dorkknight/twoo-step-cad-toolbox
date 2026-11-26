@@ -3,8 +3,8 @@
 ### A defensive publication of how EVERYTHING to solid (formerly STL2STEP) turns triangle meshes into CAD solids, with all the free research behind it
 
 **Matthew Armstrong** ([github.com/The-Dorkknight](https://github.com/The-Dorkknight)) · United Kingdom<br>
-First published 23 October 2026 · describes EVERYTHING to solid **0.10.2-wip** (D1–D15) and its successor Twoo STEP CAD Toolbox **0.11.1-wip** (D16–D19), **0.11.2-wip** (D20–D25) and **0.11.3-wip** (D26–D28) and **0.11.4-wip** (D29–D30)<br>
-Repositories: <https://github.com/The-Dorkknight/twoo-step-cad-toolbox> (current) and <https://github.com/The-Dorkknight/stl2step> (frozen) · document version 1.7 (19 November 2026: D29–D30 added, edge-keeping smoothing of scans with real edges pinned, the scan test by the tilt of neighbouring triangles, the question before a scan is converted, and what the benchmarks found) · version 1.6 (19 November 2026: D26–D28 added, why a closed scan was still slow, the progress line that survives a locked interpreter, where the time went and a failed experiment; one figure) · version 1.5 (18 November 2026: D20–D25 added, 3D scans, the SolidCraft link and two ideas; four figures; section 0's running joke retired) · version 1.4 (11 November 2026: a measured correction under D16, Intel graphics; the cat-like test mesh's size corrected in D18 and section 6: 64,950 triangles, not 82,000) · version 1.3 (2 November 2026, evening: D18 and D19 added, Figure 3 redrawn with today's status, sections 6 and 7 updated) · version 1.2 (2 November 2026: figures and screenshots added; D16 and D17 added; sections 4, 5, 6 and 7 updated) · D1–D15 are unchanged from 24 October 2026
+First published 23 October 2026 · describes EVERYTHING to solid **0.10.2-wip** (D1–D15) and its successor Twoo STEP CAD Toolbox **0.11.1-wip** (D16–D19), **0.11.2-wip** (D20–D25) and **0.11.3-wip** (D26–D28) and **0.11.4-wip** (D29–D36)<br>
+Repositories: <https://github.com/The-Dorkknight/twoo-step-cad-toolbox> (current) and <https://github.com/The-Dorkknight/stl2step> (frozen) · document version 1.18 (25 November 2026: D36, a skin over a surface texture's peaks, and ragged vent walls made flat, both optional) · version 1.17 (24 November 2026, night: D35 extended, a hard stop for a step that never ends, and healing a sliver face lost in the file) · version 1.16 (24 November 2026, evening: D35, a mesher that never stops, and clean-up after a stopped job) · version 1.15 (24 November 2026, afternoon: D34, lofting stretches of a scan, a bench) · version 1.14 (24 November 2026, afternoon: cavities in the OpenSCAD converter) · version 1.13 (24 November 2026, midday: sealed cavities, and seam lines on CAD meshes) · version 1.12 (24 November 2026, morning: seam lines, and the failed swept face that left the S99 grip as triangles) · version 1.11 (24 November 2026: the area rule that threw away small faces; a facet-patch post-process, crease-weighted cuts and 3 pieces measured and not kept) · version 1.10 (20 November 2026, evening: D32 corrected after its first real run, on S99, which would not sew back together; D33 added, files left over from an older version) · version 1.9 (20 November 2026: D32 added, slicing a big mesh into pieces, converting them side by side, sewing them back, and a bench for it) · version 1.8 (20 November 2026: D31 added, the real S99 scan at last: its result was good and the report and picture of it were wrong, faces OpenCASCADE would not draw) · version 1.7 (19 November 2026: D29–D30 added, edge-keeping smoothing of scans with real edges pinned, the scan test by the tilt of neighbouring triangles, the question before a scan is converted, and what the benchmarks found) · version 1.6 (19 November 2026: D26–D28 added, why a closed scan was still slow, the progress line that survives a locked interpreter, where the time went and a failed experiment; one figure) · version 1.5 (18 November 2026: D20–D25 added, 3D scans, the SolidCraft link and two ideas; four figures; section 0's running joke retired) · version 1.4 (11 November 2026: a measured correction under D16, Intel graphics; the cat-like test mesh's size corrected in D18 and section 6: 64,950 triangles, not 82,000) · version 1.3 (2 November 2026, evening: D18 and D19 added, Figure 3 redrawn with today's status, sections 6 and 7 updated) · version 1.2 (2 November 2026: figures and screenshots added; D16 and D17 added; sections 4, 5, 6 and 7 updated) · D1–D15 are unchanged from 24 October 2026
 
 *Written with AI assistance (Claude, from Anthropic). Every number in it was measured by the project's own code
 on a 2-core Linux test machine unless it says otherwise. Not legal advice.*
@@ -17,7 +17,7 @@ EVERYTHING to solid is a free (non-commercial), offline program that turns an ST
 triangles, into a STEP solid, which is the kind of file a CAD program can edit: true planes, cylinders, spheres,
 surfaces of revolution and smooth NURBS patches, closed into one watertight body. This paper puts every method the
 program uses, with its parameters and its variants, into the public record, so that nobody can later patent them
-and stop people using them. It covers thirty disclosures. The largest are:
+and stop people using them. It covers thirty-two disclosures. The largest are:
 
 - a **quad-patch engine for organic shapes**: lay the mesh out as quads, turn every quad edge into a curve on the
   mesh, fill every quad with a Coons patch, then fit the insides of all patches to the mesh at once in one
@@ -42,6 +42,12 @@ and stop people using them. It covers thirty disclosures. The largest are:
   a smoothing pass (D26); a **progress line that survives a locked interpreter** and a read-only check of the
   computer's **power settings** (D27); and where the time of a scan really goes: **68 % in one write-and-read-back
   loop**, and the experiment that failed (D28);
+- (version 1.9) **slicing a big mesh with flat cuts, converting the pieces in separate processes (one at a time on a slow
+  computer) and sewing them back, with a slice-and-stitch test bench** (D32).
+- (version 1.10) **what the first real sliced scan taught D32** (prepare once, before the cut; the cap test; a Boolean
+  union when sewing fails; a parent watch that is its own process) and **leftover files after an update** (D33).
+- (version 1.8) **drawing a face the mesher will not draw** from the face's own surface (D31): the real S99 result was 0.026 mm
+  mean, the report said 0.33 mm.
 - (version 1.7) **edge-keeping smoothing** of scans with real edges pinned, and a **scan test by the tilt of
   neighbouring triangles** (D29); **asking whether it is a scan**, and giving an organic scan back what it had (D30).
 
@@ -1132,6 +1138,275 @@ a plug-in; any route test deciding afterwards that the smoothing is undone or ke
 
 ---
 
+### D31. Drawing a face the mesher will not draw from the face's own surface, so a preview and a deviation check do not lie (0.11.4; paper version 1.8, 20 November 2026)
+
+**Problem.** The first run of the real S99 scan (a 161 × 21 × 14.6 mm soldering iron, 620,944 triangles, 1.2° between neighbouring
+triangles) came back "faster, but a section of the iron and a cylinder wall missing, and 0.33 mm mean, 5.2 mm worst". The
+person's STEP and the scan, compared directly: the STEP's exact area is **6,288 mm² against the scan's 6,298**, its volume
+17,820 against 17,834 mm³, and it is a closed valid solid. Three of its faces are swept (extruded) surfaces covering
+**1,568 mm², a quarter of the surface**; OpenCASCADE's mesher drew **145 mm²** of them, and one of 961.6 mm² (five wires,
+1,064 edges) **at no setting at all** (deflection 0.02 to 1.0, angle 0.2 to 1.0, relative or not, three meshing algorithms,
+after a copy, a shape-fixing pass and a rebuild from its own surface). The preview and the deviation check both use that
+mesh. Measured against the faces properly (scan points projected onto the swept surfaces): **mean 0.026 mm, 99th percentile
+0.13 mm, 3 of 30,000 points more than 0.3 mm away.** The result was good, and the report of it, and the picture, were wrong.
+
+**Method.**
+
+1. After meshing, any non-flat face whose drawn area is under 85 % of its exact area is "short".
+2. A short face is drawn from its own surface: a grid over the face's parameter range, spaced from the deflection and the
+   face's size (and stretched for the largest scale found over a 5 × 5 spread of the range, since a swept face can be
+   stretched much further in a corner than in its middle); the grid points the face contains found by turning each wire
+   into a polygon in the parameter plane (its edges' 2D curves, sampled, in order) and an even-odd test over all of them,
+   vectorised; cells with three or four corners inside become triangles. The mesher's classifier, point by point, took minutes
+   on the 1,064-edge face; the polygon test takes 1.2 s for 160,000 points.
+3. Only when that gives nothing, the mesher is asked again at 3, 10 and 30 times the deflection, keeping the best.
+   (Tried first and dropped: on the 361 mm² swept face a coarser retry came back with 97 % of the area and triangles
+   bridging across it, up to 1.3 mm from the scan; area alone does not say a mesh is right.)
+4. **Measured** on the person's STEP, the way the app measures: drawn area 6,233 of 6,288 mm² (77 % before), **mean 0.026 mm,
+   99th percentile 0.123 mm, worst 0.293 mm** (5.19 mm before), in 16 s (45 s with the retries).
+
+![The result as the preview drew it: holes where three swept faces are](images/s99-preview-holes.jpg)
+
+![Left, the area drawn against the exact area; right, the reported accuracy before and after](images/s99-faces-not-drawn.png)
+
+**Variants disclosed.** A face counted as not drawn by any comparison of its mesh with its exact area (a fraction, a
+difference, an area-weighted or count-based test); the grid sized by any measure of the face's parameter scale; the faces
+of a solid drawn from their own surfaces by a grid, a quadtree, an advancing front, a Poisson or a marching scheme; the
+inside test by polygons of the 2D curves of the edges, by winding number or by even-odd; a report of a result's accuracy
+made against such a drawing; and the same for any converter, previewer or checker of solid models.
+
+---
+
+### D32. Slicing a mesh with flat cuts, converting the pieces in separate processes, and sewing the faces back together; and a bench for it (0.11.4; paper version 1.9, 20 November 2026)
+
+**Problem.** The converter keeps one core busy (OpenCASCADE holds Python's interpreter lock, so threads do not help); on the real
+S99 scan the CPU monitor read 15 % while the fans roared. Most of a laptop is idle for the twenty minutes a big scan takes.
+
+**Method.**
+
+1. **Decide once.** The tolerance (5 in 10,000 of the whole part's diagonal unless set) and whether the mesh is a scan are fixed
+   on the whole mesh and passed to every piece.
+2. **Cut where it is quiet.** Planes across the longest axis, each near the place where an equal share of the triangles ends,
+   moved by up to a third of a piece to the lowest of: (the number of triangles crossing the plane, from sorted minima and
+   maxima, so a thin neck scores low) plus twice (the area of axis-facing flat triangles in the plane's bin, so a big flat face
+   lying in the plane scores high) plus one and a half times (the typical angle between neighbouring triangles there, creases
+   left out, spread over a few triangle rows, so scanner roughness scores high). A mesh that is not closed goes through the scan clean-up first.
+3. **Cap, and share the cut.** Each piece is closed with a flat cap; both sides of a cut carry the same cut points (tested to
+   1e-9 mm).
+4. **Separate processes.** One worker per piece with the shared settings, side by side up to a limit: **one at a time on a slow
+   computer** (two physical cores or fewer, under 6 GB, or the Potato profile), otherwise one fewer than the physical cores and at
+   most one per 3 GB; the pieces' log lines passed through with a prefix, a heartbeat, one progress bar, and each piece dying
+   within two seconds of its job (a parent-liveness check).
+5. **Sew, not unite.** The flat faces along the axis whose corners all lie in a cut plane (to the tolerance) are taken off each
+   piece's STEP; the open shells are sewn at 2.5 times the tolerance (6 and 15 if needed), then same-surface faces are merged
+   again. A union of two NURBS solids was not tried: sewing starts from edges that began as the same polyline. If the sewing will
+   not seal, the pieces are written as separate solids; if slicing or a piece fails, the mesh is converted whole.
+6. **The bench.** A 152 x 20 x 20 mm square bar of 18,000 triangles with three 24 mm bands of organic scan-like roughness (a smooth
+   random bulge of 0.25 mm plus 0.05 mm of noise, both fading to nothing at the band's ends) and, on the clean bands, four
+   flat-topped round bosses (1 mm high) on different faces as alignment points; cut through the middle of each band; the checks are
+   a closed valid solid, the volume, the deviation in the clean bands, in the bands and in a 4 mm window across each seam, and
+   each boss's plateau centre in the result.
+7. **Measured** (2-core machine): whole 402 s (ending as an all-facet solid of 18,428 faces); sliced one piece at a time **349 s**,
+   two at a time **226 s**, 8,451 faces both ways; one closed valid solid, volume +0.020 %, bosses 0.015 to 0.09 mm from where
+   they belong, seam mean deviation 0.0023 mm against 0.0058 mm in the bands.
+
+![The bench bar, its cuts and bosses; the times and face counts](images/slice-stitch-bench.png)
+
+**Variants disclosed.** The pieces made by planes of any orientation, by a curved or stepped cut, or by splitting at connected
+regions, in any number; the cut places chosen by any score of the triangles crossing, the area of the section, the curvature or the
+flat area in the plane; each piece closed by any cap (flat, filled by any hole filler); the pieces converted by processes, threads
+or machines, side by side or one after the other, with the number set by the cores, the memory or the profile; the shared settings
+decided from the whole; the cap faces found by lying in the cut plane, by orientation or by being marked; the pieces joined by
+sewing, a union, a shared boundary curve or a stitching of their meshes before conversion; a seam merged again by any same-surface
+test; the bench made from a bar with bands of roughness and alignment features, and any test that cuts a model through
+its roughest places and checks the features' positions; and the same for any converter of meshes to solid models.
+
+
+**Correction after the first real run (v1.10, 20 November 2026).** The author ran the real S99 scan sliced into two pieces:
+the preview no longer missed walls, but it took **669 s against 428 s whole**, and the pieces **would not sew** (sewing at 0.20,
+0.49 and 1.2 mm each left one open shell), so they were written as two solids. The bench had passed only because its bar is too
+small for the scan preparation to run; set to scan mode, it failed the same way. What was wrong, and what is now done:
+
+1. **Prepare once, before the cut.** Each piece ran the light Taubin denoise itself, and that moves the fresh cut edge along the
+   axis, the two sides in opposite directions (on the bar: -0.234 mm and +0.278 mm, against a sewing tolerance of 0.19 mm). A scan
+   is now denoised and reduced to the triangle budget **as a whole, before it is cut**; the pieces get only the edge-keeping
+   smoothing, with every point in the cut plane pinned. This also ends the doubled work: each piece had been given the whole
+   part's 150,000-triangle budget.
+2. **A cap is whatever lies in the cut plane.** The first rule (a flat face facing along the axis to 0.999) left tiny facets on
+   the cut whose corners had shifted a few thousandths of a millimetre, tilting them by up to 60 degrees; they stayed and blocked
+   the seam. A face now counts as cap if its corners, and for a curved face nine points of its surface, lie within the tolerance
+   of the cut plane.
+3. **Then a union.** Sewing is tried at 2.5 and 6 times the tolerance; if it does not seal, the closed pieces are joined by a
+   Boolean union with a fuzzy tolerance of twice the tolerance (two boxes 0.01 mm apart join into one 6-face solid); only then are
+   they written separately. (Step 5 above said a union was not tried; it now is, as the second way.)
+4. **The watch is its own process.** A thread in the piece cannot run while OpenCASCADE holds the interpreter lock, and a piece
+   was found here running half an hour after its job was killed; the watch on the parent is now a tiny separate process
+   (tested with a piece stuck in a call that holds the lock).
+
+Measured after the fixes, the bench bar in scan mode (40,500 triangles, 4 pieces, 2 at a time, 2 cores): **one closed valid
+solid**, 287 s, bosses 0.044 to 0.078 mm from true, seams no rougher than the organic bands (mean 0.046 against 0.042 mm). The
+clean bands are 0.30 mm off at worst, over the bench's limit of 0.233 mm: the scan denoise itself rounds the bar's sharp corners
+(by up to 0.40 mm on the bar alone), which a whole conversion in scan mode does too.
+
+5. **A flat filler for what is left on the cut.** On the real S99 the fixes above made the pieces a quarter of their old size
+   (75,000 triangles each, from 260,000 and 363,000) and the job 452 s here, but sewing still left three free edges, all in the
+   cut plane: one piece had fitted 13.5 mm of the cut outline as a straight edge and the other the curve, 0.26 mm apart. A gap
+   left after sewing whose every point lies in a cut plane is now closed by a flat face bounded by it and sewn again; a hole
+   anywhere else is never filled. Result on S99: **one closed valid solid** (sealed after writing and re-reading), volume +0.08 %
+   against the scan, mean deviation 0.018 mm from the raw scan, and within 2 mm of the seam 0.018 mm mean and 0.14 mm worst,
+   the same as elsewhere (the author's whole conversion: mean 0.023 mm).
+
+6. **Clean CAD, sliced.** Checked after the author asked whether scan assumptions reach CAD meshes: a dense box (376,832
+   triangles) sliced gives the same 6 faces as whole, a dense cylinder (539,874) the same 3, no scan step in either log. Two
+   faults were found and fixed: the merge of a cylinder's two halves failed the geometry check until a shape fix was added after
+   it; and on a coarse cylinder (128 facets around) Classic made 75 faces of the pieces against 3 whole, because the cut adds many
+   short edges along each rim and the flat-face test counted border edges; pieces of a CAD mesh now judge flat faces by border
+   length; and each piece judged sizes against itself (its own sharp-edge angle, size rules half as strict), which on the
+   seeded bench bar drew the clean bands 0.239 mm worst sliced against 0.186 whole: pieces of a CAD mesh now measure against
+   the whole part, and come out 0.159 mm worst. The automatic scan test calls the real S99 *not a scan* (1.17 degrees of random tilt against a line at 2), so its
+   scan rules ran only because the author said it was one.
+
+7. **One route for the whole part, and one lathe axis per section** (23 November 2026). The sliced S99 looked "porridge-y" on its
+   turned tip: the pieces had each chosen the organic route (lathe 40 % and 32 %, against 56 % for the whole), which fits no
+   lathe shapes; the route is now read off the whole part. Underneath, the lathe search fitted one axis to a whole smooth area,
+   so on S99 the slightly out-of-round grip (0.19 mm) set the axis and the tip, round to 0.015 mm about its own centre but 0.1 mm
+   off that axis, was missed even when converting whole. When one axis claims under half, the area is cut at its shoulders and
+   each section gets its own axis: the tip end became 67 % exact swept faces, 0.011 mm mean deviation.
+
+![S99 tip end: one axis for the whole piece, against one axis per section](images/s99-lathe-sections.jpg)
+
+8. **The area rule that threw away small faces** (24 November 2026, FACET_CLEANUP.md). Recording why each face of S99's tip
+   piece was rejected: 350 of 380 rejections were the area test (a face must cover the mesh's area within 15 %), on faces of
+   median 0.68 mm² that were off by 17 to 42 %, which is what a boundary fitted to 0.08 mm does to a face under a millimetre
+   across. Allowing the perimeter times the tolerance besides: S99 sliced into 2 went from 561 regions of triangles to 270
+   and from 384 NURBS faces to 670, still one closed valid solid. Measured and not kept: one plate patch per clump of leftover
+   triangles (4 % of them on that piece), cuts weighted by creases, and 3 pieces instead of 2 (843 s, not stitched).
+
+![S99 before and after the area allowance](images/s99-facet-cleanup.jpg)
+
+9. **The grip: seam lines, and a swept face thrown away whole** (24 November 2026, FACET_CLEANUP.md section 5). The real
+   S99 grip is two moulded half-shells with a parting seam along both sides, a band 0.5 to 1.4 mm wide in the scan, bent 4 to 20
+   degrees: below the sharp-edge angle but too sharp to patch across. Seam lines are found as long thin bands of edges that bend
+   more than their *parallel* neighbours, cut along their crest, run on to the nearest edge, and kept as edges (the reduction
+   cuts the mesh open along them so every point survives). The bigger find: the whole grip had been claimed as one extruded
+   surface, which came out invalid, and a failed swept face was turned into triangles whole (4,690 of them); it is now refitted
+   as freeform patches. The sliced S99 then took 278 s instead of 451 s, with 3,419 faces instead of 5,024, one closed solid.
+
+![S99 grip before and after](images/s99-grip-fixed.jpg)
+
+10. **Inside surfaces, and seams on CAD** (24 November 2026, CAVITIES_AND_CAD_SEAMS.md). The tool had only ever been tried on
+    outside surfaces. A sealed cavity (a second closed surface inside the first) came out as a second, filled solid (+67 % on a
+    hollow box), was lost when sliced, and could not be cut through. Now nesting depth decides, as in a slicer: a solid inside
+    one other is a cavity and is cut out of it (one solid with an inner shell), inside a cavity is material again; slicing caps
+    each closed surface on its own. Hollow box and cylinder with a spherical cavity: one hollow solid, within 0.1 %, whole and
+    sliced, also sliced through the cavity. Seam lines now run on CAD meshes too, once facet rows of a coarse cylinder (which
+    run between exactly flat facets) were told apart from a real ridge.
+    The OpenSCAD converter never inverted anything and its CSG cavities were always exact, but a polyhedron or imported mesh
+    with a sealed cavity came out filled; its closed surfaces are now read by the way they face in the file (facing in: a
+    cavity; facing out: material, except a sealed one over 1 % of the part round it, taken as a cavity facing the wrong way, as
+    the mesh converter and a slicer read it; specks absorbed). All 8 test models exact.
+
+**Variants disclosed (v1.10).** Any preparation of a mesh (denoising, reduction, smoothing, repair) done once on the whole before
+it is cut, or done on each piece with the points on the cut held fixed; the triangle budget shared across the pieces in any
+proportion; a cap found by the distance of its corners or surface from the cut plane, with or without its orientation; a seam
+closed surfaces nested inside others taken as cavities or material by the way they face in the file, with a size threshold between a speck and a cavity facing the wrong way, or by nesting depth (even-odd, or by orientation, or by any containment test) and cut out of the solid round them, with each closed surface cut and capped on its own when a part is sliced; an edge between exactly flat facets told apart from a seam; shallow seam lines found as long thin bands of edges bending more than their parallel neighbours (or by any ridge or crest measure), traced along their crest and kept as edges, the mesh cut open along them for the reduction; a failed swept or ruled face refitted as freeform patches instead of triangles; a face accepted when its area matches the mesh's within a share of it plus its perimeter times the tolerance; leftover triangle clumps replaced by filled patches under a deviation test; cut positions weighted by local detail (creases, curvature) instead of triangle count; a route or engine chosen once for the whole part and imposed on its pieces; a surface of revolution fitted per section of a smooth area cut where its radius about a first axis jumps, each with its own axis; seams joined by sewing, by filling what sewing leaves in a cut plane with a flat or any other face, by a fuzzy Boolean union, or by any other joiner in any order; and a worker's parent watched by a
+process, by the operating system (a job object, a parent-death signal) or by a pipe that closes when the parent dies.
+
+### D33. Leftover files when a new version is copied over an old one (0.11.4; paper version 1.10, 20 November 2026)
+
+**Problem.** The author updates by dragging the new release over the old folder. That replaces every file the new release has
+and keeps every file the old one had and the new one does not; a leftover plug-in folder under `tostep/` is still discovered and
+loaded by the new version.
+
+**Method.** Every release carries `RELEASE_FILES.txt`, the list of its files, written when it is packed. At start-up the app
+compares the code folder (`tostep/`) against the list and **moves** anything not on it into `_old_files/<date and time>/` (never
+deletes), unless the folder is a git repository (a developer's copy, where new files are expected); `tools/tidy_install.py`
+does the same for the whole folder, on a yes. Your own things (`Files/`, `Output/`, `runtime/`, `settings.json`,
+`tostep_location.txt`, logs, `.git`, virtual environments) and Python's caches are never on the list of leftovers.
+
+**Variants disclosed.** The list as a file, a hash list or a manifest inside a package; the comparison at start-up, at install or
+on demand; leftovers moved, renamed, disabled, quarantined or deleted after a confirmation; any folders exempted; and the same for
+any application updated by copying files over an older copy.
+
+---
+
+### D34. Lofting stretches of a scan: slices, one smooth outline each, a loft through the few that matter (0.11.4 bench; paper version 1.15, 24 November 2026)
+
+**Problem.** A hand-held, waisted, non-round part (the S99 grip, 29 to 56 mm of it) is a smooth sweep of one changing outline.
+Patch fitting covers it with 187 faces; no lathe or extrusion claims it.
+
+**Method (bench only; `tools/loft_bench/`, LOFT_BENCH.md, picture `images/s99-loft-bench.jpg`).** Slice across the long axis every
+0.25 mm. Describe each slice as a radius at 192 equal angles about a slowly drifting centre (so every slice has the same shape of
+data and the start points line up, with no twist), smooth along the length (0.75 mm), and accept a stretch where the smoothed
+outline is within 0.16 mm of its own raw slice (98th percentile) for 8 mm or more. Keep only the slices a straight line between
+neighbours predicts worst, until none is off by 0.03 mm, none closer than 1.5 mm and no gap wider than 4 mm (a spline through
+unevenly spaced slices overshoots), then loft them (smooth closed periodic splines, end caps). Check against random points of the raw
+scan. Stretches that fail the test (a notch with straight walls, a step, an island) are left to the patch fitter.
+
+**Result.** S99's grip piece: stretches 1 to 17 and 29.2 to 56 mm; **187 faces became 3** (26 became 3) at a mean 0.027 mm from the
+scan (99th percentile 0.11, worst 0.195), in 5.7 s; the round pieces were already 3 to 4 faces each from the lathe and extrusion
+steps (no gain, no harm). Not yet in the conversion: the plan is to cut at the stretch's end planes with the slicing machinery, convert
+the rest, and sew the loft in.
+
+**Variants disclosed.** Slice spacing at any value, planes at any angle or along a curved spine; any way of describing a slice as a
+fixed-length list of points (radius by angle, arc length, a fitted closed spline of fixed size); any smoothing along or round the
+outline; choosing slices by prediction error, by curvature, or at equal spacing; ruled or smooth lofts, or a surface fitted to the grid
+of points; seam lines used as loft edges; stretches accepted or refused by outline gap or by 3D deviation; and the same for any
+slicing-and-lofting of a measured mesh into few smooth faces.
+
+---
+
+### D35. A floor under the mesher, and a stopped job that tidies up (0.11.4; paper version 1.16, 24 November 2026)
+
+**Problem.** A converter checks its own result by meshing it (can every face be drawn? how far is it from the scan?). On the real
+S99 one lathe face, 15 mm² and trimmed by 172 short edges, sent OpenCASCADE's mesher into refining without end: the author's job
+sat at 88 % on one core for over 30 minutes. A stopped job also left its half-made files behind.
+
+**Method.** Every check, measurement and preview meshes through one function that sets the smallest element to twice the
+deflection and lets the mesher use several cores. Measured: that face 0.2 s (before: never finished), a whole S99 piece 0.85 s, the
+deviation of a normal piece unchanged (mean 0.0224 against 0.0225 mm); half the deflection still hung, and switching the mesher's
+surface control off measured 3 times worse. To find such a face: mesh each face alone in a child process with a time limit. A
+stopped or failed job deletes its unfinished output and pieces and keeps its log; leftovers older than 3 hours are cleared at
+start-up. SLICE_STITCH.md section 4b. **A hard stop:** OpenCASCADE cannot be interrupted from inside Python, so a time ceiling
+never fires while it is stuck; the process that started a conversion reads the conversion's heartbeat (its step and how long
+it has been in it), kills a check/measure/write step over 8 minutes or any step over 30, and converts the part again as an exact
+faceted solid. **A sliver lost in the file:** a 0.005 mm wide needle face whose edge tolerances (grown by sewing) exceeded its
+width read back invalid and, with no region to blame, turned a whole piece into 9,474 facets; removing such tiny invalid faces
+and sewing again closes the solid (volume change 0.001 %) and the piece came out as 4,102 faces. OPENCASCADE_CLASHES.md lists
+the incidents and what guards each; every per-face call was timed on 1,467 faces (only the mesher could run away).
+
+**Variants disclosed.** Stopping a stuck step from outside by heartbeat, per step or per piece, and what is converted afterwards (facets or a lighter fit); removing tiny invalid faces and sewing again, by area, count or number of rounds; any floor on element size (absolute, relative to the deflection or to the face), any time or triangle
+limit on meshing, meshing in a child process to survive a hang, per-face probing to find the culprit; cleaning up on stop, on
+failure or at start-up, by age, by job or by folder.
+
+### D36. A skin over a texture's peaks, and ragged vent walls made flat (0.11.4, optional; paper version 1.18, 25 November 2026)
+
+**Problem.** A stippled grip or a knurl is hundreds of bumps the patch fitter cannot follow. A shallow texture is fitted
+through its middle (the part comes out small); a deep one shatters into small patches and facets. A scan's vent walls are often
+too ragged for the flat-face search, and become triangles.
+
+![The skin laid over the synthetic grip's peaks, the vent left alone; S99's height map, its texture the faint mottle](images/texture-skin.jpg)
+
+*Figure 31. Top: one line along a synthetic grip, the skin (blue) laid over the stipple's peaks, the vent beside it left alone. Bottom: S99's height above a smoothed copy; its texture is the faint mottle, 0.02 to 0.04 mm.*
+
+**Method.** *Texture:* a smooth copy (plain smoothing along the surface's direction only; Taubin kept 40 % of the bumps and
+sideways sliding misread their height by a third); heights above it, washed of point-to-point noise; 1.5 mm windows are texture
+when they hold 4 or more peaks spread both ways (a rim's peaks lie on a line: roundness 0.01 against 0.92) at least half the
+tolerance deep; a morphological opening by one window; the skin at the mean height of the peaks, from the unwashed heights.
+Synthetic grip: 18,128 faces / 612 s → 132 / 175 s, no point outside the STEP, the vent untouched. S99's texture is 0.02 to 0.04 mm
+deep, under half its tolerance: nothing to do, which the log says. *Vents:* a second flat-face search on what the first left,
+by distance only (with the flatness test a ragged wall stopped one row short of its edge and looked soft-edged), within 3 times
+the tolerance, keeping only regions with sharp edges nearly all round. Pocket with 0.02 mm wobble: 0 % → 99 % flat; S99: 2 walls,
+accuracy unchanged. TEXTURE_AND_VENTS.md.
+
+**Variants disclosed.** Any skin over a detected texture: at its peaks, its middle, a percentile, a mean of local maxima, or
+an offset of a fitted patch; texture found by peak count, peak spread, spectral or autocorrelation tests, at any window size,
+with any opening or closing; the skin made before or inside the fitting, per area or per patch, before or after slicing; a
+second, looser search for flat or round walls limited to sharp-bounded regions, by distance, angle or both, at any multiple of
+the tolerance.
+
+---
+
 ## 4. The free research, in one place
 
 The project's research is published in full, with every source link, in `docs/research/`. The reports were written
@@ -1178,6 +1453,7 @@ findings, including the ideas that turned out to be bad, because bad ideas are p
   drop-in plug-in system, and the Image → STEP tab's tracing and calibration sheet.
 - **[GHOST_CAT.md](GHOST_CAT.md)**: the first real-world field report (section 5).
 - **[../guide/gpu.md](../guide/gpu.md)** and **[../guide/performance.md](../guide/performance.md)** (v1.2): what the graphics card does and does not speed up, the card-by-card support table with its sources, the profiles, and why a card cannot make a whole job many times faster (D16, D17).
+- **[SLICE_STITCH.md](SLICE_STITCH.md)** (v1.9): how a big mesh is sliced, converted in pieces and stitched, the bench bar, and its results.
 - **[SCAN_EDGES.md](SCAN_EDGES.md)** (v1.7): the smoothing's numbers, the scan test's table, the dialog, and what the box and ghost
   benchmarks found (a crash, five extra faces, an organic scan that got slower).
 - **[SLOW_SCAN_2.md](SLOW_SCAN_2.md)** (v1.6): why the real, closed scan was still slow, the noise test's numbers, where the
@@ -1260,6 +1536,7 @@ Twoo STEP CAD Toolbox is the same maths as EVERYTHING to solid 0.10.2-wip in a n
   exact faces on the sharp or turned regions, joined along shared curves (first measured in version 1.3, D19); a hard time ceiling by killable child
   processes; per-island slab lofts for turned parts with no findable axis.
 - The plug-ins for FreeCAD and Fusion were tested against stand-ins, not in the real programs.
+- (v1.18) **Texture skin and clean vents (D36):** the texture skin is measured on one synthetic grip only. No real part with a texture deeper than half its tolerance has been tried (S99's is too shallow, so nothing ran). Clean vents is measured on a synthetic pocket and on S99, where 2 walls qualified and the face-count change is within run-to-run variation. The window size (1.5 mm) is fixed.
 - (v1.2) **Graphics card:** timed on one real card only, an Apple M5 (about 2× on the whole job, by the author's report, preset not recorded). The 0.11.2 round-trip change has been timed on no real card. The Nvidia route (including the GTX 10-series build), and AMD and Intel graphics, have never been run on a real card, and AMD and Intel are not supported. The limit of any card is the share of the run that is scoring, which has not been measured for the cat.
 - (v1.2) **Triangle ceiling:** measured on one synthetic body on a 2-core Linux machine, four sizes, one engine. The value 30,000 is a first guess, and the cost in face count is real (25 faces became 252 at 20,000 triangles on that body). Not tried on the 7th-generation i3 it is meant for, or on any real model.
 - (v1.3) **Coons gap filler (D18):** measured on two synthetic test parts, two more where no patch needed it and one 64,950-triangle figure where it only added time, on a
@@ -1272,7 +1549,17 @@ Twoo STEP CAD Toolbox is the same maths as EVERYTHING to solid 0.10.2-wip in a n
   facets on the stand-in. The thresholds (2 %, 0.1 %, 100,000, 150,000, 60,000) are first choices.
 - (v1.5) **SolidCraft link (D23)** tested only against a stand-in that follows SolidCraft's published protocol; never
   against a real SolidCraft. **D24 and D25 are ideas**, not built or measured.
-- (v1.7) **D29 and D30 are measured on stand-in scans made by script, never on the real S99 file.** Turned scan: 23.5 min and
+- (v1.10) **D32's correction is measured on the bench bar in scan mode and on the real S99 file here (2 cores)**; the corrected
+  build has not been run on the author's laptop or a machine with more cores, and the flat filler was needed on S99 once. D33 is tested on made-up folders.
+- (v1.9) **D32 is measured on a bar made by script, on a 2-core machine.** Never on the real S99 file or on a machine with real cores,
+  so the gain on eight threads is unmeasured. The whole bar ended as an all-facet solid (18,428 faces), so the face counts say
+  slicing did not make things worse, not that it made them good; each piece chooses its own route.
+- (v1.8) **D31 is measured on the real S99 scan and the person's own STEP** (sent by the person, 20 November 2026): the figures in
+  D31 are from it. The fix was tested on that one file; whether other faces the mesher refuses are fixed the same way is untried.
+  A conversion of the same file here (2 cores, busy) finished in 20.5 minutes with 71 % of it in the write-and-read-back check.
+  The edge-keeping smoothing did nothing for this scan (mixed route: put back as it was, 6.6 s spent), because it is much
+  less noisy than the stand-ins (1.2° against 13°): D29 and D30 are otherwise stand-in results.
+- (v1.7) **D29 and D30 are measured on stand-in scans made by script.** Turned scan: 23.5 min and
   all-facets on 0.11.3, 6 to 16 minutes and 7,099 to 28,082 faces here; **one run of four did not finish in 37 minutes** (an
   unbounded OpenCascade meshing call, which 0.11.3 also has). Organic scan: given back its 0.11.3 treatment. The scan test's
   line (2 degrees) has a gap of a factor of 20 on the meshes tried; a real scan with little noise is untested.
@@ -1287,7 +1574,7 @@ Twoo STEP CAD Toolbox is the same maths as EVERYTHING to solid 0.10.2-wip in a n
 ## 7. How to cite this
 
 Armstrong, M. (2026). *SOLID evidence: a defensive publication of how EVERYTHING to solid turns triangle meshes into
-CAD solids, with all the free research behind it.* Version 1.7, 19 November 2026 (first published as version 1.0, 23 October 2026; D1–D15 unchanged since version 1.1, 24 October 2026).
+CAD solids, with all the free research behind it.* Version 1.9, 20 November 2026 (first published as version 1.0, 23 October 2026; D1–D15 unchanged since version 1.1, 24 October 2026).
 <https://github.com/The-Dorkknight/twoo-step-cad-toolbox/blob/main/docs/research/SOLID_EVIDENCE.md>
 (The first version was published at <https://github.com/The-Dorkknight/stl2step/blob/main/docs/research/SOLID_EVIDENCE.md>, now frozen.)
 

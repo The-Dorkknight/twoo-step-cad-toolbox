@@ -1973,7 +1973,8 @@ _quiet_occt()
 
 
 def shape_to_mesh(shape, defl):
-    BRepMesh_IncrementalMesh(shape, defl, False, 0.2, True)
+    from .classic import mesh_shape
+    mesh_shape(shape, defl, 0.2)
     verts, faces = [], []
     off = 0
     for f in _explore(shape, TopAbs_FACE):

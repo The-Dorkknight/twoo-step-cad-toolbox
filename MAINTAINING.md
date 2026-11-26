@@ -37,6 +37,8 @@ the repository shows green or red. *(Written, not yet run on GitHub — LTS_POLI
 3. Push to `main`. `.github/workflows/publish.yml` makes the release from `tostep/version.py` if that version has none,
    marks it a pre-release while it contains `wip`, and keeps only the newest four (old tags stay).
 4. Download the release zip like a user would, unzip it, run the start file. Gate 7 of the LTS policy is exactly this.
+5. The release zip carries `RELEASE_FILES.txt` (written by the workflow with `python -m tostep.core.tidy --write-list`; for a
+   zip made by hand, run that first). The app uses it to move files left over from an older version out of `tostep/`.
 
 With GitHub Desktop only: commit, push, then watch the **Actions** tab on github.com. You never need a terminal for a release.
 

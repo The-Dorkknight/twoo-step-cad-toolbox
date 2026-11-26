@@ -28,7 +28,11 @@ jobs:
           TAG="v$VER"
           if gh release view "$TAG" >/dev/null 2>&1; then echo "Release $TAG already exists"; exit 0; fi
           mkdir dist
+          # the list of this release's files (tostep/core/tidy.py: what is not on it is left over from an older version)
+          python3 -m tostep.core.tidy --write-list
+          mkdir -p stage/Twoo-STEP-CAD-Toolbox && cp RELEASE_FILES.txt stage/Twoo-STEP-CAD-Toolbox/
           git archive --format=zip --prefix=Twoo-STEP-CAD-Toolbox/ -o "dist/Twoo-STEP-CAD-Toolbox-$VER.zip" HEAD
+          (cd stage && zip -q "../dist/Twoo-STEP-CAD-Toolbox-$VER.zip" Twoo-STEP-CAD-Toolbox/RELEASE_FILES.txt)
           (cd dist && sha256sum "Twoo-STEP-CAD-Toolbox-$VER.zip" > SHA256SUMS.txt)
           awk -v v="$VER" '$0 ~ "^## "v {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
           { echo "Download **Twoo-STEP-CAD-Toolbox-$VER.zip**, unzip it anywhere and double-click the start file for your system (see the README)."; echo; cat notes.md; } > notes_full.md

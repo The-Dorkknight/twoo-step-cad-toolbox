@@ -1116,10 +1116,10 @@ def _simplify_ext(ctx, faces, prim, tol, lim=None):
     else:
         rz = prof.rz
     ctr = rz.mean(0)
-    _, _, vt = np.linalg.svd(rz - ctr)
+    _, _, vt = np.linalg.svd(rz - ctr, full_matrices=False)
     if not prof.closed and np.abs((rz - ctr) @ np.array([-vt[0][1], vt[0][0]])).max() <= 0.25 * tol:
         c2 = xy.mean(0)
-        _, _, vt = np.linalg.svd(xy - c2)
+        _, _, vt = np.linalg.svd(xy - c2, full_matrices=False)
         nrm2 = np.array([-vt[0][1], vt[0][0]])
         if np.abs((xy - c2) @ nrm2).max() <= lim:
             n3 = nrm2[0] * e1 + nrm2[1] * e2
@@ -1188,12 +1188,12 @@ def _simplify(ctx, faces, prim, tol, lim=None):
     fwd = rz[-1] - rz[0]
     # --- straight line (total least squares through the data points themselves)
     ctr = rz.mean(0)
-    _, _, vt = np.linalg.svd(rz - ctr)
+    _, _, vt = np.linalg.svd(rz - ctr, full_matrices=False)
     d = vt[0] if vt[0] @ fwd >= 0 else -vt[0]
     off = (rz - ctr) @ np.array([-d[1], d[0]])
     if np.abs(off).max() <= 0.25 * tol:
         ctr = rz_p.mean(0)
-        _, _, vt = np.linalg.svd(rz_p - ctr)
+        _, _, vt = np.linalg.svd(rz_p - ctr, full_matrices=False)
         d = vt[0] if vt[0] @ fwd >= 0 else -vt[0]
         s_p = (rz_p - ctr) @ d
         span = float(s_p.max() - s_p.min())
@@ -1421,6 +1421,44 @@ def loop_order(prim, loops_pts):
     return best
 
 
+def _axis_sections(ctx, ids, tol, min_faces=40):
+    """(0.11.4) A smooth component cut across its main axis at its shoulders (where the radius about that axis
+    jumps), so each section can be fitted with an axis of its own. Returns a list of face-id arrays (empty if
+    there is nothing to cut). Why: on the author's S99 scan one axis was fitted to the whole tip end and the fat,
+    slightly out-of-round grip dominated it; the thin tip, round to 0.015 mm about its own axis, was 0.1 to 0.14 mm
+    off that one, so 4 % of the piece was claimed. Fitted on its own, the tip section is one lathe face (95 %)."""
+    lg = line_geometry(ctx.C[ids], ctx.N[ids], ctx.area[ids])
+    if lg is None:
+        return []
+    axis, p0 = lg[0], lg[1]
+    rz, _ = _rz(ctx.C[ids], p0, axis)
+    z, rr = rz[:, 1], rz[:, 0]
+    span = float(z.max() - z.min())
+    if span <= 0:
+        return []
+    nb = int(min(400, max(20, span / (4.0 * tol))))
+    edges = np.linspace(z.min(), z.max() + 1e-9, nb + 1)
+    b = np.clip(np.searchsorted(edges, z, side="right") - 1, 0, nb - 1)
+    med = np.full(nb, np.nan)
+    for k in np.unique(b):
+        med[k] = np.median(rr[b == k])
+    good = ~np.isnan(med)
+    if good.sum() < 3:
+        return []
+    med = np.interp(np.arange(nb), np.flatnonzero(good), med[good])
+    jump = max(3.0 * tol, 0.05 * float(np.median(med)))
+    cuts = edges[1:-1][np.abs(np.diff(med)) > jump]
+    if not len(cuts):
+        return []
+    lab = np.searchsorted(cuts, z)
+    out = []
+    for k in np.unique(lab):
+        seg = ids[lab == k]
+        if len(seg) >= min_faces:
+            out.append(seg)
+    return out if len(out) >= 2 else []
+
+
 def find_revolves(ctx, ids, tol, max_shapes=3, log=None, grow_tol=None):
     """Lathe shapes inside one smooth component.
     Returns ([(face ids, primitive), ...], remaining face ids)."""
@@ -1428,13 +1466,8 @@ def find_revolves(ctx, ids, tol, max_shapes=3, log=None, grow_tol=None):
     total = float(ctx.area[ids].sum()) or 1.0
     out = []
     rest = ids
-    for _ in range(max_shapes):
-        if len(rest) < 40:
-            break
-        got = _one_revolve(ctx, rest, tol, grow_tol=grow_tol)
-        if got is None:
-            break
-        faces, prim = got
+
+    def keep(faces, prim, pool):
         # keep connected pieces that are big enough to be worth a face of their own
         mask = np.zeros(ctx.nF, bool); mask[faces] = True
         adj = ctx.adj
@@ -1447,11 +1480,37 @@ def find_revolves(ctx, ids, tol, max_shapes=3, log=None, grow_tol=None):
             if len(piece) >= 30 and ctx.area[piece].sum() >= 0.01 * total:
                 taken.append(piece)
         if not taken:
-            break
+            return []
         fill_tol = max(1.5 * tol, grow_tol or 0.0)
-        taken = [_fill_islands(ctx, piece, prim, rest, tol, fill_tol) for piece in taken]
+        taken = [_fill_islands(ctx, piece, prim, pool, tol, fill_tol) for piece in taken]
         for piece in taken:
             out.append((piece, _simplify(ctx, piece, prim, tol, fill_tol)))
+        return taken
+
+    sectioned = False
+    for _ in range(max_shapes):
+        if len(rest) < 40:
+            break
+        got = _one_revolve(ctx, rest, tol, grow_tol=grow_tol)
+        share = 0.0 if got is None else float(ctx.area[got[0]].sum()) / max(float(ctx.area[rest].sum()), 1e-12)
+        if share < 0.5 and not sectioned:
+            # one axis for the whole of it claims little: try it section by section, each with its own axis
+            sectioned = True
+            secs = _axis_sections(ctx, rest, tol)
+            if secs:
+                done = []
+                for sec in secs:
+                    g = _one_revolve(ctx, sec, tol, grow_tol=grow_tol)
+                    if g is not None:
+                        done += keep(g[0], g[1], sec)
+                if done:
+                    rest = np.setdiff1d(rest, np.concatenate(done))
+                    continue
+        if got is None:
+            break
+        taken = keep(got[0], got[1], rest)
+        if not taken:
+            break
         rest = np.setdiff1d(rest, np.concatenate(taken))
     return out, rest
 

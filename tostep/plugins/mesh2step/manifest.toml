@@ -203,6 +203,37 @@ help = "Is the mesh a 3D scan? A dense mesh (over 100,000 triangles) whose small
 advanced = true
 
 [[params]]
+name = "clean_vents"
+type = "bool"
+default = false
+help = "OPTIONAL. Vents, slots and pockets whose walls a scan made ragged come out as patches of triangles. On: a second flat-face search on what is left, with three times the tolerance, takes walls with sharp edges nearly all round and makes them flat. Fillets and curved areas are never taken. The final report still measures against the original mesh."
+advanced = true
+
+[[params]]
+name = "texture"
+type = "choice"
+choices = ["off", "peaks", "mean"]
+default = "off"
+help = "OPTIONAL. A surface texture (a stippled grip, knurling, a moulded texture) is hundreds of small bumps the fitter cannot follow. peaks = find it first and cover it with a smooth skin laid over its peaks (the valleys are filled, the outside size is kept), so a few smooth patches fit it; mean = a skin through its middle (the average height); off = leave it alone (the fitter then makes many small patches and facets, or averages a shallow texture by itself). Only areas at least 1.5 mm across with four or more bumps spread both ways count, so vents, edges and seam lines are left alone."
+advanced = true
+
+[[params]]
+name = "split"
+type = "choice"
+choices = ["ask", "off", "auto", "2", "3", "4", "6", "8"]
+default = "ask"
+help = "Slice a big mesh into pieces with flat cuts, convert each piece in a process of its own and stitch them back into one solid. Faster on a big mesh because the converter keeps only one core busy; the cost is a seam where each cut is (a few extra edges). ask = the web page asks when it finds a big mesh (the command line treats it as off); off = convert the mesh whole (Classic); auto = about one piece per 250,000 triangles for meshes of 400,000 or more; or a number of pieces. The web page offers it when it finds a big mesh."
+advanced = true
+
+[[params]]
+name = "split_parallel"
+type = "choice"
+choices = ["auto", "1", "2", "3", "4", "6"]
+default = "auto"
+help = "How many pieces are converted at the same time when the mesh is sliced. auto = one fewer than the computer's real cores, and one at a time on a slow computer (two cores or fewer, under 6 GB of memory, or the Potato profile) so that nothing stalls; 1 = always one at a time."
+advanced = true
+
+[[params]]
 name = "gap_fill"
 type = "choice"
 choices = ["plate", "coons+plate", "coons", "off"]
@@ -216,6 +247,14 @@ type = "choice"
 choices = ["classic", "length"]
 default = "classic"
 help = "Flat-face border test: by edge count (classic) or edge length (keeps coarse cylinder facets from passing as flats; can drop tiny real flats)."
+advanced = true
+
+[[params]]
+name = "seam_lines"
+type = "choice"
+choices = ["auto", "on", "off"]
+default = "auto"
+help = "Shallow seam lines, such as the parting line of a moulded part, kept as edges so patches stop at them instead of failing across them. auto and on: looked for on every mesh (they are rare on CAD meshes; a coarse cylinder's facet rows are not taken for seams); off: not looked for."
 advanced = true
 
 [[params]]

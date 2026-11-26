@@ -928,8 +928,9 @@ def hull2d(shape):
 
 
 # ---------------------------------------------------------------- polyhedra / meshes
-def polyhedron_solid(V, faces, log=lambda *a: None):
-    """Exact solid(s) from points + polygon faces. Planar polygons stay single faces,
+def polyhedron_solid(V, faces, log=lambda *a: None, clockwise=True):
+    """Exact solid(s) from points + polygon faces. `clockwise`: the faces run clockwise seen from outside (OpenSCAD's
+    polyhedron rule); False for meshes in the usual counter-clockwise order (OFF, STL). Planar polygons stay single faces,
     warped ones are split into triangles. Edges are shared between faces directly
     (no tolerance-based sewing), so the result is exactly the input."""
     V = np.asarray(V, float)
@@ -958,7 +959,23 @@ def polyhedron_solid(V, faces, log=lambda *a: None):
                 polys += [[idx[0], idx[k], idx[k + 1]] for k in range(1, len(idx) - 1)]
                 continue
         polys.append(idx)
-    vtx, edges, occ = {}, {}, []
+    # (0.11.4) which closed surface each polygon belongs to, and which way that surface faces in the file: a sealed
+    # cavity in a polyhedron (or an imported mesh) is a second closed surface, facing inwards; until now every closed
+    # surface became a solid of its own, turned outwards, so the cavity came out filled (+67 % on a hollow box)
+    par = list(range(len(U)))
+
+    def find(a):
+        while par[a] != a:
+            par[a] = par[par[a]]
+            a = par[a]
+        return a
+    for poly in polys:
+        for x in poly[1:]:
+            ra, rb = find(poly[0]), find(x)
+            if ra != rb:
+                par[ra] = rb
+    pcomp = [find(poly[0]) for poly in polys]
+    vtx, edges, occ, ocomp = {}, {}, [], []
 
     def vert(i):
         if i not in vtx:
@@ -1003,13 +1020,28 @@ def polyhedron_solid(V, faces, log=lambda *a: None):
                 fx = ShapeFix_Face(mf.Face())
                 fx.Perform()
                 occ.append(fx.Face())
+                ocomp.append(pcomp[pi - 1])
                 continue
         if mf.IsDone():
             occ.append(mf.Face())
+            ocomp.append(pcomp[pi - 1])
         elif len(poly) > 3:        # not flat enough for one face: split into triangles
             polys += [[poly[0], poly[j], poly[j + 1]] for j in range(1, len(poly) - 1)]
+            pcomp += [pcomp[pi - 1]] * (len(poly) - 2)
     if not occ:
         return None
+    # signed volume of each closed surface as the file orders its faces (counter-clockwise: an outward-facing surface
+    # comes out positive; OpenSCAD's polyhedron runs clockwise, so its sign is turned round below)
+    svol = {}
+    for poly, cp in zip(polys, pcomp):
+        P = U[poly]
+        for j in range(1, len(poly) - 1):
+            svol[cp] = svol.get(cp, 0.0) + float(np.dot(P[0], np.cross(P[j], P[j + 1]))) / 6.0
+    groups = {}
+    for f, cp in zip(occ, ocomp):
+        groups.setdefault(cp, []).append(f)
+    if len(groups) > 1:
+        return _nested_solids(groups, {k: (-v if clockwise else v) for k, v in svol.items()}, size, log)
     b = BRep_Builder()
     shell = TopoDS_Shell()
     b.MakeShell(shell)
@@ -1040,6 +1072,108 @@ def polyhedron_solid(V, faces, log=lambda *a: None):
         log("  Warning: part of a polyhedron/mesh is not closed and was left out")
     res = _compound(solids)
     return _unify(res, 1e-7 * size, 1e-6) if len(occ) > 12 else res
+
+
+def _closed_solid(faces):
+    """A closed shell of `faces`, made a solid and turned outwards; None if it is not closed."""
+    b = BRep_Builder()
+    shell = TopoDS_Shell()
+    b.MakeShell(shell)
+    for f in faces:
+        b.Add(shell, f)
+    fx = ShapeFix_Shell(shell)
+    fx.FixFaceOrientation(shell)
+    out = []
+    for sh in _explore(fx.Shape(), TopAbs_SHELL):
+        sh = _cast("Shell", sh)
+        if not _S(BRep_Tool, "IsClosed")(sh):
+            return None
+        ms = BRepBuilderAPI_MakeSolid(sh)
+        if not ms.IsDone():
+            return None
+        so = ms.Solid()
+        try:
+            _S(BRepLib, "OrientClosedSolid")(so)
+        except Exception:
+            pass
+        out.append(so)
+    return out[0] if len(out) == 1 else (_compound(out) if out else None)
+
+
+SPECK = 0.01        # an outward-facing closed surface inside another, under this share of its volume, is a speck
+
+
+def _nested_solids(groups, svol, size, log):
+    """(0.11.4) A polyhedron or mesh of several closed surfaces, read by the way each faces in the file (the nonzero
+    winding rule): an outward-facing surface is material, an inward-facing one a cavity. Material is fused (so a speck
+    left inside a part, as TinkerCAD exports can have, is absorbed instead of being a solid of its own), then the
+    cavities are cut out of it. An outward-facing surface inside another is material inside material: absorbed, and
+    said so in the log, since a cavity exported with its faces the wrong way round looks the same."""
+    mats, cavs, n_open = [], [], 0
+    for cp, faces in groups.items():
+        so = _closed_solid(faces)
+        if so is None:
+            n_open += 1
+            continue
+        (mats if svol.get(cp, 0.0) > 0 else cavs).append(so)       # (signs made counter-clockwise: + faces outwards)
+    if n_open:
+        log("  Warning: part of a polyhedron/mesh is not closed and was left out")
+    if not mats:
+        raise _NeedMesh("the polyhedron has no outward-facing closed surface")
+    tol = 1e-7 * size
+    # an outward-facing surface sealed inside another: tiny (under SPECK of the one round it) is a speck left inside,
+    # absorbed; bigger, it is taken as a cavity whose faces point the wrong way, as a slicer (and the mesh converter)
+    # reads it, so the same file gives the same part in both converters
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.TopAbs import TopAbs_IN, TopAbs_OUT
+
+    def inside(a, b):
+        ba, bb = _bbox(a), _bbox(b)
+        if not all(bb[0][i] <= ba[0][i] and ba[1][i] <= bb[1][i] for i in range(3)):
+            return False
+        n_in = 0
+        for k, v in enumerate(_explore(a, TopAbs_VERTEX)):
+            if k >= 24:
+                break
+            st = BRepClass3d_SolidClassifier(b, _S(BRep_Tool, "Pnt")(_cast("Vertex", v)), tol).State()
+            if st == TopAbs_OUT:
+                return False
+            n_in += st == TopAbs_IN
+        return n_in > 0
+    n_wrong = 0
+    keep = []
+    for i, m in enumerate(mats):
+        host = next((o for j, o in enumerate(mats) if j != i and inside(m, o)), None)
+        if host is not None and _volume(m) >= SPECK * _volume(host):
+            cavs.append(m)
+            n_wrong += 1
+        else:
+            keep.append(m)
+    mats = keep
+    res = mats[0]
+    n_buried = 0
+    for m in mats[1:]:
+        before = _volume(res) + _volume(m)
+        fu = BRepAlgoAPI_Fuse(res, m)
+        if fu.IsDone():
+            new = fu.Shape()
+            if _volume(new) < before - max(1e-9 * before, 1e-12):
+                n_buried += 1
+            res = new
+    for cv in cavs:
+        cu = BRepAlgoAPI_Cut(res, cv)
+        if cu.IsDone():
+            res = cu.Shape()
+    if cavs:
+        log(f"  {len(cavs)} sealed cavit{'y' if len(cavs) == 1 else 'ies'} inside a polyhedron/mesh (inward-facing "
+            "closed surfaces) cut out")
+    if n_wrong:
+        log(f"  {n_wrong} closed surface(s) sealed inside another but facing outwards: taken as cavities, as a slicer "
+            "reads them (their faces point the wrong way for a cavity)")
+    if n_buried:
+        log(f"  {n_buried} small closed surface(s) inside or overlapping another, facing outwards: taken as material "
+            "and merged (specks left inside a part)")
+    return _unify(res, tol, 1e-6)
 
 
 def read_off(path):
@@ -1700,7 +1834,7 @@ class Builder:
             return None
         self.rep.mesh_parts += 1
         self.log(f"    {len(F)} facets")
-        sol = polyhedron_solid(_xf(M, V), F, self.log)
+        sol = polyhedron_solid(_xf(M, V), F, self.log, clockwise=False)   # (an OFF file: counter-clockwise)
         if sol is None:
             raise ScadError(f"'{n.name}' could not be turned into a closed solid")
         return sol

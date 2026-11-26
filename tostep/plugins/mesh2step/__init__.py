@@ -42,8 +42,9 @@ def build_params(p, scale):
         use_labels=bool(p["use_labels"]), route=str(p["route"] or "auto"),
         ladder_guess=bool(p["ladder_guess"]), ladder_rough=bool(p["ladder_rough"]),
         budget_s=max(0.0, float(p["budget_s"] or 0)), max_fills=max(0, int(p["max_fills"] or 0)),
-        plane_rule=str(p["plane_rule"] or "classic"), save_labelled=str(p["save_labelled"] or ""),
-        gap_fill=str(p.get("gap_fill") or "plate"), scan_cleanup=str(p.get("scan_cleanup") or "auto"), scan_mode=str(p.get("scan_mode") or "auto"))
+        plane_rule=str(p["plane_rule"] or "classic"), seam_lines=str(p.get("seam_lines") or "auto"), save_labelled=str(p["save_labelled"] or ""),
+        gap_fill=str(p.get("gap_fill") or "plate"), scan_cleanup=str(p.get("scan_cleanup") or "auto"), scan_mode=str(p.get("scan_mode") or "auto"),
+        texture=str(p.get("texture") or "off"), clean_vents=bool(p.get("clean_vents")))
 
 
 def heights(text):
@@ -73,6 +74,11 @@ def run(job):
         from . import profile2d
         return profile2d.convert(job.src, job.out, profile_params(p, job.scale), log=job.log,
                                  progress=job.progress)
+    if str(p.get("split") or "off") not in ("off", "ask"):
+        from . import splitrun
+        rep = splitrun.maybe_run(job, p)
+        if rep is not None:
+            return rep
     from . import engines
     prm = build_params(p, job.scale)
     kw = {k: getattr(prm, k) for k in prm.__dataclass_fields__}

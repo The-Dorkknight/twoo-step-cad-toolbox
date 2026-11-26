@@ -11,21 +11,36 @@ function convParams(){return{units:$('units').value,mode:modeNow(),tol:$('tol').
   axis:$('axis').value,simplify:$('simp').value,source:$('src').value,slice_at:$('sliceat').value,height:$('height').value,
   max_slices:$('maxs').value,sensitivity:$('sens').value,smooth_sketch:$('ssk').checked,symmetric:$('sym').checked,heights:$('heights').value,
   plane_angle:$('plane').value,crease_angle:$('crease').value,patch_size:$('patch').value,max_bend:$('bend').value,
-  primitives:$('prim').checked,memory_guard:$('memg').checked,guess:$('guess').checked,organic_tol:$('otol').value,decimate:$('dec').value,smooth:$('smooth').value,budget_s:$('budget').value,gap_fill:$('gapf').value,scan_cleanup:$('scanc').value,scan_mode:$('scanm').value}}
+  primitives:$('prim').checked,memory_guard:$('memg').checked,guess:$('guess').checked,organic_tol:$('otol').value,decimate:$('dec').value,smooth:$('smooth').value,budget_s:$('budget').value,gap_fill:$('gapf').value,scan_cleanup:$('scanc').value,scan_mode:$('scanm').value,texture:$('texm').value,clean_vents:$('cvent').checked,split:$('splitm').value,split_parallel:$('splitp').value}}
 let SCANQ=null;
-function scanAnswer(a){$('scanq').style.display='none';const f=SCANQ;SCANQ=null;if(f)f(a)}
-function askScan(info){return new Promise(res=>{SCANQ=res;$('scanq-why').textContent=info.why+'.';$('scanq').style.display='flex';$('scanq-scan').focus()})}
+function scanAnswer(a){
+  const sl=document.querySelector('input[name="sq-sl"]:checked');
+  $('scanq').style.display='none';const f=SCANQ;SCANQ=null;
+  if(f)f(a===null?null:{scan:a,split:sl?sl.value:'off'})}
+function askScan(info){return new Promise(res=>{
+  SCANQ=res;const scan=!!info.likely,big=!!info.slice;
+  $('scanq-title').textContent=scan?'This looks like a 3D scan':'This is a big mesh';
+  $('scanq-why').textContent=scan?info.why+'.':(info.triangles||'')+' triangles.';
+  $('scanq-scan-part').style.display=scan?'':'none';
+  $('scanq-scan').style.display=scan?'':'none';$('scanq-cad').style.display=scan?'':'none';
+  $('scanq-go').style.display=scan?'none':'';
+  $('scanq-slice').style.display=big?'':'none';
+  if(big){$('sq-n').textContent=info.pieces||2;
+    $('sq-par').textContent=(info.at_a_time||1)>1?'This computer converts '+info.at_a_time+' pieces at a time.':'This computer converts one piece at a time, so nothing stalls.'}
+  $('scanq').style.display='flex';(scan?$('scanq-scan'):$('scanq-go')).focus()})}
 async function runConv(){
   const p=convParams();const mode=p.mode;
-  if((mode==='surface'||mode==='faceted')&&p.scan_mode==='auto'){
+  const askS=p.scan_mode==='auto',askP=p.split==='ask';
+  if((mode==='surface'||mode==='faceted')&&(askS||askP)){
     const b=$('b-conv');b.disabled=true;const was=b.textContent;b.textContent='Looking at the mesh…';
     let info={likely:false};try{info=await api('/api/scancheck',{file:sel.conv})}catch(e){}
     b.textContent=was;b.disabled=false;
-    if(info.likely){
+    info.likely=!!info.likely&&askS;info.slice=!!info.slice&&askP;
+    if(info.likely||info.slice){
       const a=await askScan(info);
       if(a===null||a===undefined)return;
-      p.scan_mode=a;
-      if(a==='cad'){p.engine='classic'}
+      if(info.likely){p.scan_mode=a.scan;if(a.scan==='cad'){p.engine='classic'}}
+      if(info.slice)p.split=a.split;
     }
   }
   start('conv','convert',p)}
@@ -60,7 +75,7 @@ function preApply(id){const adv=id==='advanced';const P=PRESETS.presets.find(p=>
     for(const k in val){const e=$(val[k]);e.value=s[k];e.dispatchEvent(new Event('input',{bubbles:true}))}
     const chk={primitives:'prim',memory_guard:'memg',guess:'guess'};
     for(const k in chk){const e=$(chk[k]);e.checked=!!s[k];e.dispatchEvent(new Event('change',{bubbles:true}))}
-    $('gapf').value=s.gap_fill||'plate';$('scanm').value=s.scan_mode||'auto';
+    $('gapf').value=s.gap_fill||'plate';$('scanm').value=s.scan_mode||'auto';$('texm').value=s.texture||'off';$('cvent').checked=!!s.clean_vents;$('splitm').value=s.split||'ask';$('splitp').value=s.split_parallel||'auto';
     $('scanc').value=s.scan_cleanup||'auto';
     $('otol').disabled=!s.guess;$('pre-d').textContent='';try{localStorage.setItem('tostep-preset-base',id)}catch(e){}}
   else $('pre-d').textContent='Every setting is shown below. Change anything you like; picking a preset again sets them back.';

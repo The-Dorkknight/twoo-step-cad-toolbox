@@ -83,15 +83,26 @@ def add_arguments(ap):
     ap.add_argument("--scan-cleanup", choices=["auto", "on", "largest", "off"], default="auto",
                     help="before converting: remove loose pieces, cut non-manifold edges, fill scanner holes "
                          "(auto: only if the mesh is not one closed piece; largest: keep only the biggest piece)")
+    ap.add_argument("--split", choices=["off", "auto", "2", "3", "4", "6", "8"], default="off",
+                    help="slice a big mesh into pieces, convert each in its own process, stitch them back")
+    ap.add_argument("--split-parallel", choices=["auto", "1", "2", "3", "4", "6"], default="auto",
+                    help="pieces converted at the same time (1 = one at a time, for slow computers)")
     ap.add_argument("--scan-mode", choices=["auto", "scan", "cad"], default="auto",
                     help="a dense mesh whose small triangles are tilted at random is a 3D scan and gets the scan rules "
                          "(light denoise, edge-keeping smoothing, a scan-aware route). scan: treat it as one anyway; "
                          "cad: never (the mesh is left as it is)")
+    ap.add_argument("--clean-vents", action="store_true",
+                    help="OPTIONAL: ragged vent/slot walls with sharp edges made flat within three times the tolerance")
+    ap.add_argument("--texture", choices=["off", "peaks", "mean"], default="off",
+                    help="OPTIONAL: cover a surface texture (stipple grip, knurl) with a smooth skin over its peaks "
+                         "(peaks) or through its middle (mean) before fitting; off = leave it")
     ap.add_argument("--gap-fill", choices=["plate", "coons+plate", "coons", "off"], default="plate",
                     help="a freeform patch the normal fit misses: plate filler (default), or EXPERIMENTAL "
                          "Coons patch on its outline (coons), Coons then plate (coons+plate), or neither (off)")
     ap.add_argument("--no-ceiling", action="store_true",
                     help="no time ceiling and no plate-fill allowance: refine for as long as it takes")
+    ap.add_argument("--seam-lines", choices=["auto", "on", "off"], default="auto",
+                    help="shallow seam lines (a moulding's parting line) kept as edges; auto and on: on every mesh")
     ap.add_argument("--plane-rule", choices=["classic", "length"], default="classic",
                     help="flat-face border test: by edge count (classic) or edge length (keeps coarse cylinder "
                          "facets from passing as flats; can drop tiny real flats)")
@@ -125,7 +136,7 @@ def params_from_args(a, output):
         organic_tol=(a.guess if a.guess and a.guess > 0 else 0.3), use_labels=not a.no_labels,
         save_labelled=save, route=a.route, ladder_guess=not a.no_ladder_guess,
         ladder_rough=not a.no_ladder_rough, budget_s=max(0.0, a.budget), max_fills=max(0, a.max_fills),
-        plane_rule=a.plane_rule, no_ceiling=bool(a.no_ceiling), gap_fill=a.gap_fill, scan_cleanup=a.scan_cleanup, scan_mode=a.scan_mode,
+        plane_rule=a.plane_rule, seam_lines=a.seam_lines, no_ceiling=bool(a.no_ceiling), gap_fill=a.gap_fill, scan_cleanup=a.scan_cleanup, scan_mode=a.scan_mode, texture=a.texture, clean_vents=bool(a.clean_vents), split=a.split, split_parallel=a.split_parallel,
         axis=a.axis, source=a.source, slice_at=a.slice_at, height=a.height, simplify=a.simplify,
         smooth_sketch=a.smooth_sketch, symmetric=a.symmetric,
         heights=",".join(repr(v) for v in (cliutil.heights_arg(a.heights) or ())),

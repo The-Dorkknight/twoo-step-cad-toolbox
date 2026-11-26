@@ -26,7 +26,9 @@ Routes
 """
 from __future__ import annotations
 
+import json
 import math
+import os
 
 import numpy as np
 
@@ -165,6 +167,15 @@ def choose(ctx, prm, log):
     Returns (route, signals)."""
     sig = signals(ctx)
     forced = prm.route not in ("", "auto")
+    whole = os.environ.get("TOSTEP_WHOLE_SIGNALS")
+    if whole and not forced:
+        # (0.11.4) a piece of a sliced part: the route and the lathe share are the whole part's (splitrun); the
+        # axes stay the piece's own
+        try:
+            sig.update({k: float(v) for k, v in json.loads(whole).items()})
+            log("(a piece of a sliced part: routed as the whole part is)")
+        except (ValueError, TypeError, AttributeError):
+            pass
     r, why = (prm.route, "chosen by you") if forced else route(sig)
     log(f"Route: {r} ({why})")
     # the histogram crease and the density-independent strip test are for CAD-like parts; on

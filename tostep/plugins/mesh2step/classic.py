@@ -142,6 +142,7 @@ class Params:
                                    # that misses too) or "off"
     budget_s: float = 0.0          # seconds; when passed, patches still outside tolerance become facets at once
     plane_rule: str = "classic"    # "length": judge a flat region's soft/sharp border by edge length, not edge count
+    seam_lines: str = "auto"       # shallow seam lines (a moulding's parting line) kept as edges (seams.py); auto = on
                                    # (keeps coarse cylinder facets from passing as flats; can drop tiny real flats)
     checkpoint: str = "auto"       # "on" / "off" / "auto": write a valid STEP (exact faces, the rest as facets)
                                    # before the slow freeform fitting starts, so a killed run still leaves a file
@@ -150,6 +151,11 @@ class Params:
     skip_planes: bool = False      # (internal) organic route: no flat-face search
     lathe_first: bool = False      # (internal) lathe route: surfaces of revolution claimed before the flat search
     scan: bool = False             # (internal, 0.11.4) the mesh was found to be a noisy scan (scan_prep)
+    clean_vents: bool = False      # 0.11.4 (OPTIONAL): ragged vent/slot/pocket walls with sharp edges made flat within
+                                   # three times the tolerance (find_vent_walls); off = as before
+    texture: str = "off"           # 0.11.4 (texture.py, OPTIONAL): "peaks" = a surface texture (stipple grip, knurl) is
+                                   # covered by a smooth skin over its peaks before fitting; "mean" = through its
+                                   # middle (what the fitter does on its own with a shallow texture); "off" = untouched
     scan_mode: str = "auto"        # 0.11.4: "auto" (a dense mesh with random triangle tilt is a scan), "scan" (treat it
                                    # as one whatever it looks like) or "cad" (never: the mesh is left as it is)
 
@@ -284,8 +290,13 @@ class _Log:
                     continue
                 clk = powerinfo.clock_text()
                 try:
-                    self._log(f"  … still {self._stage}" + (f", {self.detail}" if self.detail else "")
-                              + f" ({_mmss(now - self._stage_t)} in this step, {_mmss(now - self._t0)} in all"
+                    # (0.11.4) the clock is read again here, and the stage and its start together: this thread can sit
+                    # for minutes waiting for the interpreter lock while OpenCASCADE holds it, and the real S99 run
+                    # printed "-1:58 in this step" from a time taken before the wait and a stage that changed during it
+                    stage, st = self._stage, self._stage_t
+                    now = time.time()
+                    self._log(f"  … still {stage}" + (f", {self.detail}" if self.detail else "")
+                              + f" ({_mmss(max(0.0, now - st))} in this step, {_mmss(max(0.0, now - self._t0))} in all"
                               + (f", {clk}" if clk else "") + ")")
                     if not self._power_said:       # the processor is busy now, so its clock means something
                         self._power_said = True
@@ -336,7 +347,7 @@ def load_mesh(path, prm: Params, log):
     try:
         st = os.stat(path)
         key = (os.path.abspath(path), st.st_mtime_ns, st.st_size, prm.scale, prm.smooth, prm.mode, prm.memory_guard,
-               prm.decimate, getattr(prm, "scan_cleanup", "auto"), getattr(prm, "scan_mode", "auto"),
+               prm.decimate, getattr(prm, "scan_cleanup", "auto"), getattr(prm, "scan_mode", "auto"), getattr(prm, "texture", "off"),
                os.environ.get("TOSTEP_EDGESMOOTH", "1"), os.environ.get("TOSTEP_TRI_CEILING", ""))
     except (OSError, TypeError):
         key = None
@@ -388,6 +399,13 @@ def _load_mesh(path, prm: Params, log):
                 f"{ceil:,} triangles first (outlines, flat faces and round features are kept). "
                 "Pick another profile, or tick off 'Protect memory', to convert it at full size.")
             prm.decimate = ceil
+    tex = getattr(prm, "texture", "off") or "off"
+    if tex != "off" and os.environ.get("TOSTEP_PREPPED") != "1":
+        # (0.11.4) before the scan reduction, which would average the texture away; a sliced run did this on the
+        # whole part (splitrun.prep_whole)
+        from tostep.plugins.mesh2step import texture
+        diag = float(np.linalg.norm(m.extents))
+        m = texture.apply(m, prm.tol if prm.tol > 0 else max(0.01, 5e-4 * diag), tex, log)
     if prm.smooth:
         trimesh.smoothing.filter_taubin(m, iterations=int(prm.smooth))
         log(f"Denoised ({prm.smooth} Taubin iterations)")
@@ -461,6 +479,15 @@ def scan_prep(m, prm, scan_cleaned, log):
     Setting 'Scan clean-up' to off skips all of it."""
     if getattr(prm, "scan_cleanup", "auto") == "off":
         return m
+    if os.environ.get("TOSTEP_PREPPED") == "1" and getattr(prm, "scan_mode", "auto") == "scan":
+        # (0.11.4) a piece of a sliced scan: the denoise and the plain reduction were done once, on the whole part,
+        # before it was cut (splitrun.prep_whole). Done again here they moved the fresh cut edge differently on the
+        # two sides (Taubin rounds it), and the author's two pieces of S99 would not sew back together
+        log("Treated as a 3D scan (a piece of a sliced scan: denoised and reduced once, as a whole, before slicing).")
+        if os.environ.get("TOSTEP_EDGESMOOTH", "1") != "0":
+            m = edge_smooth(m, log, pins=_pins(m))
+        m.metadata["scan_noisy"] = True
+        return m
     dense = len(m.faces) > SCAN_PREREDUCE
     if not (scan_cleaned or dense):
         return m
@@ -469,7 +496,9 @@ def scan_prep(m, prm, scan_cleaned, log):
     mode = getattr(prm, "scan_mode", "auto")
     from tostep.plugins.mesh2step import scandetect
     if mode == "scan":
-        noisy = len(m.faces) > 100000
+        noisy = len(m.faces) > 20000          # (said so: a piece of a sliced scan is smaller than a whole one)
+        if noisy:
+            log("Treated as a 3D scan (you said so, in the question or in the setting).")
     elif mode == "cad":
         noisy = False
     else:
@@ -502,7 +531,22 @@ def scan_prep(m, prm, scan_cleaned, log):
     return m
 
 
-def edge_smooth(m, log):
+def _pins(m):
+    """(0.11.4) The vertices of a sliced piece that lie in its cut plane(s) (TOSTEP_PIN_PLANES="axis:mm,mm"): they
+    must not move, so both sides of a cut keep the same edge."""
+    spec = os.environ.get("TOSTEP_PIN_PLANES", "")
+    if ":" not in spec:
+        return None
+    ax, vals = spec.split(":", 1)
+    V = np.asarray(m.vertices)
+    eps = 1e-6 * max(1.0, float(np.linalg.norm(m.extents)))
+    keep = np.zeros(len(V), bool)
+    for q in (float(x) for x in vals.split(",") if x.strip()):
+        keep |= np.abs(V[:, int(ax)] - q) <= eps
+    return keep if keep.any() else None
+
+
+def edge_smooth(m, log, pins=None):
     """(0.11.4, paper D25) Scanner noise smoothed away while real edges are kept (edgesmooth.py): without
     it the noise made 11 % of the test scan's edges look sharp and the patch layout cut the scan into
     1,500 to 2,500 freeform patches."""
@@ -511,6 +555,9 @@ def edge_smooth(m, log):
     V0 = np.asarray(m.vertices)
     before = float(np.median(np.degrees(m.face_adjacency_angles)))
     V = edgesmooth.smooth(V0, np.asarray(m.faces))
+    if pins is not None:
+        V = np.array(V)
+        V[pins] = V0[pins]                                 # (a sliced piece: its cut edge stays exactly where it was cut)
     move = np.linalg.norm(V - V0, axis=1)
     r = trimesh.Trimesh(V, np.asarray(m.faces), process=False)
     r.metadata["before_edge_smooth"] = np.array(V0)       # (kept: an organic scan goes back to these, see _convert)
@@ -593,7 +640,7 @@ def reduce_regions(ctx, prm, tol, log, min_tris=30000):
     loose = max(tight, float(prm.organic_tol or 0.0) / 6.0)
     grow = float(prm.organic_tol or 0.0) / 6.0
     ang = ctx.adj_angles()
-    smooth = ang < prm.crease_angle
+    smooth = (ang < prm.crease_angle) & ~ctx.seam_mask(prm, log)
     G = coo_matrix((np.ones(smooth.sum()), (ctx.adj[smooth, 0], ctx.adj[smooth, 1])), shape=(ctx.nF, ctx.nF))
     _, comp = connected_components(G, directed=False)
     order = np.argsort(comp, kind="stable")
@@ -645,10 +692,16 @@ def reduce_regions(ctx, prm, tol, log, min_tris=30000):
 
     verts, faces, off = [], [], 0
     which = []                                   # per reduced triangle: index into `known`, or -1
+    seam_m = ctx.seam_mask(prm, log)
+    seam_e = {(min(x, y), max(x, y)) for x, y in ctx.adj_edges[seam_m]} if seam_m.any() else set()
     for fids, budget, prim in pieces:
         sub = F0[fids]
         uv, inv = np.unique(sub.ravel(), return_inverse=True)
         v = V0[uv]; f = inv.reshape(-1, 3).astype(np.int64)
+        if seam_e:
+            # (0.11.4) a seam line inside the piece is cut open here, so it is a border the reduction keeps point
+            # for point; the copies are joined again below (pieces are merged by identical coordinates)
+            v, f = _slit(v, f, uv, seam_e)
         if budget is not None:
             best = None
             for frac in (0.5, 0.3, 0.18, 0.1, 0.06, 0.035):
@@ -692,6 +745,58 @@ def reduce_regions(ctx, prm, tol, log, min_tris=30000):
     return m, (loose if loose > tight else 0.0), known, labels
 
 
+def _slit(v, f, gid, cut):
+    """Cut a triangle mesh (v, f; gid = each vertex's index in the full mesh) open along the edges in `cut` (pairs
+    of full-mesh vertex indices): at each vertex on the cut, the triangles round it are split into fans by the cut
+    edges, and every fan but the first gets its own copy of the vertex. Returns (v, f)."""
+    f = f.copy()
+    on = {}
+    for x, y in cut:
+        on.setdefault(x, []).append(y)
+        on.setdefault(y, []).append(x)
+    local = {int(g): i for i, g in enumerate(gid)}
+    vf = {}
+    for t, tri in enumerate(f):
+        for c in tri:
+            if int(gid[c]) in on:
+                vf.setdefault(int(c), []).append(t)
+    extra = []
+    for c, tris in vf.items():
+        g = int(gid[c])
+        cutn = {local[y] for y in on[g] if y in local}
+        if not cutn:
+            continue
+        # fans: triangles at c joined across an edge (c, w) unless (c, w) is on the cut
+        par = list(range(len(tris)))
+
+        def find(i):
+            while par[i] != i:
+                par[i] = par[par[i]]
+                i = par[i]
+            return i
+        by_w = {}
+        for i, t in enumerate(tris):
+            for w in f[t]:
+                if w != c and int(w) not in cutn:
+                    by_w.setdefault(int(w), []).append(i)
+        for lst in by_w.values():
+            for j in lst[1:]:
+                par[find(j)] = find(lst[0])
+        fans = {}
+        for i in range(len(tris)):
+            fans.setdefault(find(i), []).append(tris[i])
+        for n, group in enumerate(fans.values()):
+            if n == 0:
+                continue
+            new = len(v) + len(extra)
+            extra.append(v[c])
+            for t in group:
+                f[t][f[t] == c] = new
+    if extra:
+        v = np.vstack([v, np.array(extra)])
+    return v, f
+
+
 def _collapse_tiny_edges(m, prm, log, eps=None):
     """Merge vertex clusters closer than a tiny epsilon. Removes the slivers and
     needle triangles that exporters and marching cubes leave behind."""
@@ -728,11 +833,13 @@ def _collapse_tiny_edges(m, prm, log, eps=None):
     return out
 
 
-def _smooth_components(ctx, label, crease_angle):
-    """Split the non-planar faces into smooth components separated by sharp creases."""
+def _smooth_components(ctx, label, crease_angle, seam=None):
+    """Split the non-planar faces into smooth components separated by sharp creases (and seam lines, if given)."""
     free = label < 0
     ang = ctx.adj_angles()
     keep = free[ctx.adj[:, 0]] & free[ctx.adj[:, 1]] & (ang < crease_angle)
+    if seam is not None:
+        keep &= ~seam
     G = coo_matrix((np.ones(keep.sum()), (ctx.adj[keep, 0], ctx.adj[keep, 1])), shape=(ctx.nF, ctx.nF))
     _, comp = connected_components(G, directed=False)
     return comp
@@ -786,7 +893,7 @@ def simplify_keep_features(ctx, label, planes, prm, tol, target, log):
         return None
     t0 = time.time()
     nP = len(planes)
-    comp = _smooth_components(ctx, label, prm.crease_angle)
+    comp = _smooth_components(ctx, label, prm.crease_angle, ctx.seam_mask(prm, log))
     region = label.copy()
     free = label < 0
     region[free] = nP + comp[free]
@@ -1046,6 +1153,10 @@ class MeshCtx:
         self.fue = np.array(m.faces_unique_edges, dtype=np.int64)
         self.edges_unique = np.array(m.edges_unique, dtype=np.int64)
         self.diag = float(np.linalg.norm(m.extents))
+        # (0.11.4) a piece of a sliced CAD mesh judges sizes against the whole part (splitrun sets these): measured
+        # against itself, a piece found 2 of the bench bar's 15 round boss walls and drew its clean bands worse
+        self.ref_diag = float(os.environ.get("TOSTEP_REF_DIAG") or 0) or self.diag
+        self.ref_area = float(os.environ.get("TOSTEP_REF_AREA") or 0) or None
         self.face_sag = np.zeros(self.nF)
         self.face_comp = -np.ones(self.nF, dtype=np.int64)
         # vertex -> faces
@@ -1082,6 +1193,36 @@ class MeshCtx:
     def adj_angles(self):
         d = np.einsum("ij,ij->i", self.N[self.adj[:, 0]], self.N[self.adj[:, 1]])
         return np.degrees(np.arccos(np.clip(d, -1, 1)))
+
+    def seam_mask(self, prm, log=None):
+        """(0.11.4) Bool per adjacency: shallow seam lines kept as edges (seams.py), or all False. Found once per mesh;
+        the points of the seams found are kept on `prm`, so a reduced mesh (whose reduction kept them, since they were
+        edges then) still has them."""
+        cache = getattr(self, "_seam", None)
+        if cache is not None:
+            return cache
+        mask = np.zeros(len(self.adj), bool)
+        mode = str(getattr(prm, "seam_lines", "auto") or "auto")
+        if mode in ("on", "auto"):          # (auto: every mesh; CAD too since the flat-facet guard, seams.FLAT)
+            from . import seams
+            ang = self.adj_angles()
+            try:
+                mask = seams.detect(self.V, self.F, self.adj, ang, float(prm.crease_angle), log=log)
+            except Exception as e:  # noqa  (an aid, never a reason to fail)
+                if log:
+                    log(f"(Seam lines not looked for: {e})")
+            pts = getattr(prm, "_seam_pts", None)
+            if pts is not None and len(pts):
+                key = lambda X: [tuple(r) for r in np.round(np.asarray(X) / 1e-6).astype(np.int64)]  # noqa: E731
+                known = set(key(pts))
+                e0 = np.array([k in known for k in key(self.V[self.adj_edges[:, 0]])])
+                e1 = np.array([k in known for k in key(self.V[self.adj_edges[:, 1]])])
+                mask |= e0 & e1 & (ang < prm.crease_angle)
+            if mask.any():
+                new_pts = self.V[np.unique(self.adj_edges[mask].ravel())]
+                prm._seam_pts = new_pts if pts is None else np.vstack([pts, new_pts])
+        self._seam = mask
+        return mask
 
 
 # ---------------------------------------------------------------- planar regions
@@ -1125,9 +1266,10 @@ def find_planes(ctx, prm, tol, log):
     label = -np.ones(ctx.nF, dtype=np.int64)
     tried = np.zeros(ctx.nF, dtype=bool)
     total_area = ctx.area.sum()
+    ref_area = getattr(ctx, "ref_area", None) or total_area      # (a piece of a sliced mesh: the whole part's)
     min_area = (15 * tol) ** 2                   # absolute floor (below: mesh noise, not a face)
-    big_area = max(total_area * 0.002, min_area)   # below this a flat face needs sharp edges all round
-    min_width = 0.04 * ctx.diag
+    big_area = max(ref_area * 0.002, min_area)   # below this a flat face needs sharp edges all round
+    min_width = 0.04 * getattr(ctx, "ref_diag", ctx.diag)
     crease_cos = math.cos(math.radians(max(prm.crease_angle, 30.0)))   # "sharp" for flat-face borders: a real edge
     planes = []
     if prm.skip_planes:
@@ -1246,17 +1388,57 @@ def find_planes(ctx, prm, tol, log):
         elif width < min_width and smooth_frac > 0.5:
             continue
         # small patch blending smoothly into its surroundings = flat spot on an organic shape
-        if smooth_frac > 0.8 and a < 0.02 * total_area:
+        if smooth_frac > 0.8 and a < 0.02 * ref_area:
             continue
         # small flat faces (hole walls, little facets) count only if sharp edges bound them
         if ctx.area[idx].sum() < big_area and smooth_frac > 0.2:
             continue
+        if getattr(prm, "_sharp_only", False) and smooth_frac > 0.2:
+            continue          # (the vent pass: only walls with sharp edges nearly all round)
         pid = len(planes)
         label[idx] = pid
         planes.append((o, n))
     log(f"Found {len(planes)} flat regions covering "
         f"{100 * ctx.area[label >= 0].sum() / total_area:.1f}% of the surface")
     return label, planes
+
+
+VENT_TOL = 3.0      # 'Clean vents': how much more than the tolerance a ragged wall may wobble (a pocket with 0.02 mm of
+                    # wobble at 0.023 mm tolerance needed 3x; 2x found it only at 0.01 mm)
+
+
+def find_vent_walls(ctx, prm, tol, label, planes, log):
+    """(0.11.4, OPTIONAL 'Clean vents') A second flat-face search on what the first left over, with VENT_TOL times the
+    tolerance and by distance only, keeping only walls with sharp edges nearly all round: the walls and floors
+    of vents, slots and pockets that a scan made too ragged for the normal search (they then became triangle
+    patches). A soft-edged area (a fillet, a curved surface) is never taken. Returns (label, planes, snap tolerance).
+    The distances reported at the end are still to the original mesh, so the cost is in the report."""
+    import copy
+    tol2 = VENT_TOL * tol
+    prm2 = copy.copy(prm)
+    # judged by distance only (a triangle may tilt up to 45 degrees): with the normal flatness test a ragged wall's
+    # tilted triangles stopped the region one row short of its edge, so its border looked soft and it was dropped
+    # (a pocket with 0.01 mm of wobble on its walls: 0 of 3,968 triangles found)
+    prm2.plane_angle = 45.0
+    prm2._sharp_only = True
+    old = getattr(ctx, "claimed", None)
+    taken = label >= 0
+    ctx.claimed = taken if old is None else (taken | old)
+    try:
+        lab2, pl2 = find_planes(ctx, prm2, tol2, lambda s: None)
+    finally:
+        ctx.claimed = old
+    new = (lab2 >= 0) & ~taken
+    if not new.any():
+        log(f"Clean vents: no ragged walls with sharp edges found (looked within {tol2:.3g} mm)")
+        return label, planes, tol
+    label = label.copy()
+    label[new] = lab2[new] + len(planes)
+    planes = list(planes) + list(pl2)
+    a = float(ctx.area[new].sum())
+    log(f"Clean vents: {len(pl2)} ragged walls with sharp edges made flat ({a:.1f} mm², points moved up to "
+        f"{tol2:.3g} mm onto them)")
+    return label, planes, tol2
 
 
 def snap_to_planes(ctx, label, planes, tol):
@@ -3140,8 +3322,13 @@ def _face_area(face):
     return round(abs(g.Mass()), 2)
 
 
-def _face_ok(face, mesh_area, rel=0.15):
-    """A built face must be valid and cover about the same area as the mesh it replaces."""
+def _face_ok(face, mesh_area, rel=0.15, tol=0.0):
+    """A built face must be valid and cover about the same area as the mesh it replaces.
+    (0.11.4) With `tol`, the area may also differ by the face's perimeter times the tolerance: its boundary curves
+    are fitted only to the tolerance, so on a small face the area moves by far more than 15 % with no error at all.
+    On the author's S99 (tip-end piece) 182 faces were thrown out by the 15 % rule alone: median 0.68 mm², areas off
+    by 17 to 42 % (a 0.8 mm patch whose edge moves by 0.08 mm changes its area by about 20 %), and every one became
+    triangles."""
     face = _repaired_copy(face)
     if face is None:
         return False
@@ -3151,11 +3338,16 @@ def _face_ok(face, mesh_area, rel=0.15):
         g = GProp_GProps()
         _S(BRepGProp, "SurfaceProperties")(face, g)
         a = abs(g.Mass())
+        slack = 0.0
+        if tol > 0:
+            lg = GProp_GProps()
+            _S(BRepGProp, "LinearProperties")(face, lg)
+            slack = tol * abs(lg.Mass())
     except Exception:
         return False
     if mesh_area <= 0:
         return a < 1e-9
-    return abs(a - mesh_area) <= rel * mesh_area + 1e-9
+    return abs(a - mesh_area) <= rel * mesh_area + slack + 1e-9
 
 
 def _try2(fn, *a):
@@ -3460,7 +3652,7 @@ def _faces_not_drawn(shape, tol, round_only=True):
     from OCP.TopLoc import TopLoc_Location
     sh = BRepBuilderAPI_Copy(shape).Shape()
     _S(BRepTools, "Clean")(sh)
-    BRepMesh_IncrementalMesh(sh, max(tol * 0.2, 1e-3), False, 0.5, True)
+    mesh_shape(sh, max(tol * 0.2, 1e-3), 0.5)
     pts = []
     for f in _explore(sh, TopAbs_FACE):
         face = _cast("Face", f)
@@ -3624,6 +3816,38 @@ def _drop_outline_less(shape):
     return rs.Apply(shape), len(gone)
 
 
+def _heal_tiny_invalid(shape, tol, L=None, most=20):
+    """(0.11.4) Faces that read back from the STEP file invalid and are tiny: remove them and sew the rest again.
+    Found on the author's S99 (24 November 2026): a needle-shaped patch along a cut, 6.9 mm long and 0.005 mm wide
+    (0.01 mm2), whose edges carried tolerances of 0.04 mm after sewing, wider than the face itself, so the file read
+    back with one invalid face. No region could be blamed for it, so the repair loop gave up and the whole piece became
+    9,474 facets. Removing it and sewing the neighbours again closes the solid (volume changed 0.001 %).
+    Returns the healed solid, or None if there is nothing to do or it did not close up cleanly."""
+    try:
+        bad = [f for f in _explore(shape, TopAbs_FACE) if not BRepCheck_Analyzer(f).IsValid()]
+        if not bad or len(bad) > most:
+            return None
+        if any(_face_area(_cast("Face", f)) > 5.0 * tol * tol for f in bad):
+            return None                                   # not a sliver: a real face failed, not for this to hide
+        from OCP.BRepTools import BRepTools_ReShape
+        rs = BRepTools_ReShape()
+        for f in bad:
+            rs.Remove(f)
+        cut = rs.Apply(shape)
+        v0 = _volume(shape)
+        faces = [_cast("Face", f) for f in _explore(cut, TopAbs_FACE)]
+        sewn = _sew(faces, max(1e-6, tol * 0.25))
+        sewn, _, n_open = _shells_to_solid(sewn, lambda *a: None)
+        if n_open or not _sealed(sewn) or abs(_volume(sewn) - v0) > 1e-4 * v0:
+            return None
+        if L:
+            L(f"  {len(bad)} sliver face(s) (under {5.0 * tol * tol:.3f} mm2) read back invalid from the file: removed, "
+              "the solid sewn again and closed")
+        return sewn
+    except Exception:  # noqa
+        return None
+
+
 def _volume(shape):
     props = GProp_GProps()
     _S(BRepGProp, "VolumeProperties")(shape, props)
@@ -3656,8 +3880,21 @@ def _ascii_safe(path):
         return False
 
 
-def write_step(shape, path):
+_VOID_LOG = [None]          # (0.11.4) where make_hollow reports; set by convert() / splitrun
+
+
+def write_step(shape, path, hollow=True):
     import os, shutil, tempfile
+    if hollow:
+        # a closed surface inside another is a sealed cavity, not a second solid (voids.py)
+        from . import voids
+        seen = set()
+
+        def once(msg):
+            if msg not in seen and _VOID_LOG[0]:
+                seen.add(msg)
+                _VOID_LOG[0](msg)
+        shape = voids.make_hollow(shape, 1e-3, once)
     _S(Interface_Static, "SetCVal")("write.step.unit", "MM")
     try:
         _S(Interface_Static, "SetCVal")("write.step.schema", "AP214IS")
@@ -3721,6 +3958,21 @@ def _loose_edged(shape, defl):
     return False
 
 
+def mesh_shape(shape, defl, angle=0.2):
+    """(0.11.4) Mesh a shape for checking or measuring, never without end. OpenCASCADE's mesher can refine a face
+    forever when its trimming edges sit a little off its surface (S99, 24 November 2026: a lathe face of 15 mm^2
+    trimmed by 172 short edges; the drawn-faces check ran over 30 minutes on one core). A smallest element of twice
+    the deflection stops that (0.2 s for that face, the measured deviation unchanged: mean 0.0224 against 0.0225 mm on
+    a whole S99 piece); half the deflection did not. The mesher works on several cores where it can."""
+    prm = IMeshTools_Parameters()
+    prm.Deflection = defl
+    prm.Angle = angle
+    prm.Relative = False
+    prm.InParallel = True
+    prm.MinSize = 2.0 * defl
+    BRepMesh_IncrementalMesh(shape, prm)
+
+
 def _mesh_min_size(shape, defl):
     prm = IMeshTools_Parameters()
     prm.Deflection = defl
@@ -3731,11 +3983,133 @@ def _mesh_min_size(shape, defl):
     BRepMesh_IncrementalMesh(shape, prm)
 
 
+_SHORT_FRACTION = 0.85
+
+
+def _tri_area(tri):
+    if tri is None or not tri.NbTriangles():
+        return 0.0
+    V = np.array([[q.X(), q.Y(), q.Z()] for q in (tri.Node(i) for i in range(1, tri.NbNodes() + 1))])
+    T = np.array([tri.Triangle(i).Get() for i in range(1, tri.NbTriangles() + 1)]) - 1
+    return float(0.5 * np.linalg.norm(np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]), axis=1).sum())
+
+
+def _short_face(face, tri):
+    """True when the mesher drew less than most of a face. Flat faces are trusted (they mesh), so the check, which
+    needs the face's exact area, costs only on the curved ones."""
+    if tri is not None and tri.NbTriangles() and BRepAdaptor_Surface(face).GetType().name.endswith("Plane"):
+        return False
+    g = GProp_GProps()
+    _S(BRepGProp, "SurfaceProperties")(face, g)
+    exact = abs(g.Mass())
+    if exact < 1e-9:
+        return False
+    return _tri_area(tri) < _SHORT_FRACTION * exact
+
+
+def _retry_coarser(face, defl, loc, tri):
+    best, best_a = tri, _tri_area(tri)
+    g = GProp_GProps()
+    _S(BRepGProp, "SurfaceProperties")(face, g)
+    exact = abs(g.Mass())
+    for k in (3.0, 10.0, 30.0):
+        BRepTools.Clean_s(face)
+        mesh_shape(face, defl * k, 0.5)
+        t = _S(BRep_Tool, "Triangulation")(face, loc)
+        a = _tri_area(t)
+        if t is not None and a > best_a:
+            best, best_a = t, a
+        if best_a >= _SHORT_FRACTION * exact:
+            break
+    return best
+
+
+def _sampled_face_mesh(face, defl, max_points=24000):
+    """A triangulation of a face made by sampling its own surface, for a face OpenCASCADE's mesher will not draw
+    (valid, but thousands of boundary edges and several wires). A grid over the face's parameter range keeps the
+    points the face contains, and every grid cell with three or four of its corners inside becomes triangles.
+    Plain, a little short of the face's rim (within one grid step), and slow only on the faces that need it."""
+    try:
+        u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
+        sf = BRepAdaptor_Surface(face)
+        g = GProp_GProps()
+        _S(BRepGProp, "SurfaceProperties")(face, g)
+        area = abs(g.Mass())
+        if area < 1e-9 or not (u1 > u0 and v1 > v0):
+            return None
+        # mm per unit of u and of v: the largest over a 5 x 5 spread of the parameter range, since a swept face can
+        # be stretched far more in one corner than in its middle
+        su = sv_ = 1e-12
+        for fu in (0.1, 0.3, 0.5, 0.7, 0.9):
+            for fv in (0.1, 0.3, 0.5, 0.7, 0.9):
+                uc, vc = u0 + fu * (u1 - u0), v0 + fv * (v1 - v0)
+                pm = sf.Value(uc, vc)
+                eu, ev = (u1 - u0) * 1e-4, (v1 - v0) * 1e-4
+                su = max(su, sf.Value(uc + eu, vc).Distance(pm) / eu)
+                sv_ = max(sv_, sf.Value(uc, vc + ev).Distance(pm) / ev)
+        step = max(defl * 10.0, (area / max_points) ** 0.5)
+        nu = int(min(700, max(4, (u1 - u0) * su / step))) + 1
+        nv = int(min(700, max(4, (v1 - v0) * sv_ / step))) + 1
+        us, vs = np.linspace(u0, u1, nu), np.linspace(v0, v1, nv)
+        # which grid points the face contains: its wires as polygons in the parameter plane (every edge's 2D curve
+        # sampled), then an even-odd test, vectorised. Asking OpenCASCADE's classifier point by point took minutes
+        # on a face with 1,064 edges.
+        from matplotlib.path import Path
+        from OCP.BRepAdaptor import BRepAdaptor_Curve2d
+        from OCP.BRepTools import BRepTools_WireExplorer
+        from OCP.TopAbs import TopAbs_REVERSED, TopAbs_WIRE
+        polys = []
+        for w in _explore(face, TopAbs_WIRE):
+            we = BRepTools_WireExplorer(_cast("Wire", w), face)
+            loop = []
+            while we.More():
+                e = we.Current()
+                cv = BRepAdaptor_Curve2d(e, face)
+                P = [(cv.Value(t).X(), cv.Value(t).Y()) for t in np.linspace(cv.FirstParameter(), cv.LastParameter(), 8)]
+                if e.Orientation() == TopAbs_REVERSED:
+                    P = P[::-1]
+                loop += P[:-1]
+                we.Next()
+            if len(loop) >= 3:
+                polys.append(np.array(loop))
+        if not polys:
+            return None
+        uu, vv = np.meshgrid(us, vs, indexing="ij")
+        Q = np.c_[uu.ravel(), vv.ravel()]
+        flat = np.zeros(len(Q), bool)
+        for poly in polys:
+            flat ^= Path(poly).contains_points(Q)
+        inside = flat.reshape(nu, nv)
+        pts = np.zeros((nu, nv, 3))
+        for i, uc in enumerate(us):
+            for j, vc in enumerate(vs):
+                if inside[i, j]:
+                    p3 = sf.Value(uc, vc)
+                    pts[i, j] = (p3.X(), p3.Y(), p3.Z())
+        idx = -np.ones((nu, nv), np.int64)
+        idx[inside] = np.arange(int(inside.sum()))
+        tris = []
+        for i in range(nu - 1):
+            for j in range(nv - 1):
+                q = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+                ok = [inside[a, b] for a, b in q]
+                if all(ok):
+                    tris += [(idx[q[0]], idx[q[1]], idx[q[2]]), (idx[q[0]], idx[q[2]], idx[q[3]])]
+                elif sum(ok) == 3:
+                    t = [idx[a, b] for (a, b), o in zip(q, ok) if o]
+                    tris.append(tuple(t))
+        if not tris:
+            return None
+        return pts[inside], np.array(tris)
+    except Exception:  # noqa  (a fallback must never stop a conversion)
+        return None
+
+
 def shape_to_mesh(shape, defl):
     if _loose_edged(shape, defl):
         _mesh_min_size(shape, defl)            # the same remedy as for runaway faces below, up front
     else:
-        BRepMesh_IncrementalMesh(shape, defl, False, 0.2, True)
+        mesh_shape(shape, defl, 0.2)
     # Safety net: a face whose edges carry a tolerance far above the deflection asked for can
     # make the mesher refine without end (one such face became 110,000 triangles and the
     # check ran out of memory). Re-mesh any such face with a minimum edge size. Only
@@ -3752,16 +4126,24 @@ def shape_to_mesh(shape, defl):
         face = _cast("Face", f)
         loc = TopLoc_Location()
         tri = _S(BRep_Tool, "Triangulation")(face, loc)
-        if tri is None:
-            # the mesher gave up on this face at the deflection asked for (seen on a valid
-            # surface-of-revolution face): try it coarser rather than leave a hole, which
-            # would be reported as a large deviation that isn't there
-            for k in (3.0, 10.0, 30.0):
-                BRepTools.Clean_s(face)
-                BRepMesh_IncrementalMesh(face, defl * k, False, 0.2, True)
-                tri = _S(BRep_Tool, "Triangulation")(face, loc)
-                if tri is not None:
-                    break
+        # (0.11.4) a face the mesher left empty OR mostly empty. The real S99 scan's STEP had three swept faces
+        # (25 % of its surface) of which 145 of 1,568 mm2 were drawn: the preview showed holes where the iron's body
+        # and wall were, and the deviation check, measuring against that mesh, reported 0.33 mm mean and 5.2 mm
+        # worst for a result that was 0.026 mm mean and 0.13 mm at the 99th percentile.
+        if _short_face(face, tri):
+            # a face the mesher left short: its own sampled mesh first (it follows the real surface; a coarser retry
+            # of the mesher can come back with the right area and the wrong shape, as it did on the real S99 scan's
+            # 361 mm2 swept face: triangles bridging across the face, up to 1.3 mm off), then a coarser retry
+            g_ = GProp_GProps()
+            _S(BRepGProp, "SurfaceProperties")(face, g_)
+            sampled = _sampled_face_mesh(face, defl) if abs(g_.Mass()) > 1.0 else None
+            if sampled is not None:
+                sv, sf = sampled
+                verts.extend(map(tuple, sv))
+                faces.extend((int(a_) + off, int(b_) + off, int(c_) + off) for a_, b_, c_ in sf)
+                off += len(sv)
+                continue
+            tri = _retry_coarser(face, defl, loc, tri)
         if tri is None:
             continue
         trsf = loc.Transformation()
@@ -3808,6 +4190,7 @@ def _auto_crease(ctx, prm, L):
 
 
 def convert(in_path, out_path, prm: Params | None = None, log=None, progress=None) -> Report:
+    _VOID_LOG[0] = log
     L = _Log(log, progress)
     L.start_ticker()
     try:
@@ -3913,7 +4296,10 @@ def _convert(in_path, out_path, prm, L) -> Report:
                 L("  flat-face borders judged by edge length on this part")
         L.stage = "finding flat faces"
         label, planes = find_planes(ctx, prm, tol, L)
-    snap_to_planes(ctx, label, planes, tol)
+    snap_tol = tol
+    if getattr(prm, "clean_vents", False) and hints is None and prm.mode != "faceted":
+        label, planes, snap_tol = find_vent_walls(ctx, prm, tol, label, planes, L)
+    snap_to_planes(ctx, label, planes, snap_tol)
     if prm.decimate and ctx.nF > prm.decimate:
         L.stage = "reducing the mesh (keeping edges and round features)"
         small = simplify_keep_features(ctx, label, planes, prm, tol, prm.decimate, L)
@@ -3928,7 +4314,10 @@ def _convert(in_path, out_path, prm, L) -> Report:
             ctx = MeshCtx(small); ctx.t0 = t0     # the time budget counts from the start
             L.stage = "finding flat faces"
             label, planes = find_planes(ctx, prm, tol, L)
-            snap_to_planes(ctx, label, planes, tol)
+            snap_tol = tol
+            if getattr(prm, "clean_vents", False):
+                label, planes, snap_tol = find_vent_walls(ctx, prm, tol, label, planes, L)
+            snap_to_planes(ctx, label, planes, snap_tol)
     L.p(0.12)
 
     written = None                     # the STEP as read back, if the builder already wrote and checked it
@@ -3953,6 +4342,11 @@ def _convert(in_path, out_path, prm, L) -> Report:
                 if ok and prm.cover_check:
                     far = _uncovered(back, ctx, tol, max(tol, float(prm.organic_tol or 0.0)))
                 trip.update(shape=cand, back=back, ok=ok and not len(far))
+                ctx.last_back = back                     # (for the log line that says why a round trip failed)
+                if os.environ.get("TOSTEP_DUMP_ROUNDTRIP"):          # debugging aid: keep the failing file
+                    if not (ok and not len(far)):
+                        import shutil
+                        shutil.copyfile(out_path, os.environ["TOSTEP_DUMP_ROUNDTRIP"])
                 if ok and not len(far):
                     return True, None
                 if len(broken):
@@ -4114,7 +4508,7 @@ def _layout_regions(ctx, graph, label, planes, tol, prm, L, max_area):
         # smooth components: split at creases and at planes
         ang = ctx.adj_angles()
         fmask = np.zeros(ctx.nF, bool); fmask[free] = True
-        keep = fmask[ctx.adj[:, 0]] & fmask[ctx.adj[:, 1]] & (ang < prm.crease_angle)
+        keep = fmask[ctx.adj[:, 0]] & fmask[ctx.adj[:, 1]] & (ang < prm.crease_angle) & ~ctx.seam_mask(prm, L)
         G = coo_matrix((np.ones(keep.sum()), (ctx.adj[keep, 0], ctx.adj[keep, 1])), shape=(ctx.nF, ctx.nF))
         nc, comp = connected_components(G, directed=False)
         # scan-like meshes have crumpled/folded triangles whose edges look sharp: they cut
@@ -4338,9 +4732,9 @@ def _build_surface(ctx, label, planes, tol, prm, L, rep, full=None, regions0=Non
             elif r["type"] == "prim":
                 f = _settle(_try(B.prim_face, ri, r))
                 kinds[ri] = "prim"
-                if not _face_ok(f, mesh_a):     # other surface orientation, then a fitted patch
+                if not _face_ok(f, mesh_a, tol=tol):     # other surface orientation, then a fitted patch
                     f = _settle(_try(B.prim_face, ri, {**r, "surf_geom": _prim_geom(r["prim"])[0]}))
-                if not _face_ok(f, mesh_a) and r["prim"][0] not in SWEPT:   # (a swept patch is far too big for that)
+                if not _face_ok(f, mesh_a, tol=tol) and r["prim"][0] not in SWEPT:   # (a swept patch is far too big for that)
                     f2, dev = _try2(B.nurbs_face, ri, r)
                     f = f2 if (f2 is not None and dev <= 2 * tol) else None
                     kinds[ri] = "nurbs"
@@ -4351,9 +4745,9 @@ def _build_surface(ctx, label, planes, tol, prm, L, rep, full=None, regions0=Non
             is_rev = r["type"] == "prim" and r["prim"][0] in SWEPT and kinds.get(ri) == "prim"
             if is_rev and f is not None and not BRepCheck_Analyzer(f).IsValid():
                 f = None          # (only a repaired copy passed: as built it would spoil the sewing)
-            if _face_ok(f, mesh_a) and kinds.get(ri) != "nurbs" and not is_rev and not _near_mesh(f, r["faces"]):
+            if _face_ok(f, mesh_a, tol=tol) and kinds.get(ri) != "nurbs" and not is_rev and not _near_mesh(f, r["faces"]):
                 f = None          # right size, wrong place: it bulges away from the mesh
-            ok = _face_ok(f, mesh_a)
+            ok = _face_ok(f, mesh_a, tol=tol)
             if ok:
                 faces[ri] = f
             else:
@@ -4387,10 +4781,32 @@ def _build_surface(ctx, label, planes, tol, prm, L, rep, full=None, regions0=Non
             faces, failed, kinds = build_all(regions, B, results)
             if not failed:
                 break
-            L(f"  {len(failed)} face(s) failed the geometry check — keeping them as exact facets")
             fs = set(failed)
-            regions = [{**r, "type": "facet"} if i in fs else r for i, r in enumerate(regions)]
+            # (0.11.4) a swept face (lathe or extruded) that fails is cut into ordinary freeform patches and fitted
+            # again, rather than turned into triangles whole: on the author's S99 the grip, claimed as one extruded
+            # surface (1,149 mm², 4,690 triangles), came out invalid and the whole grip stayed as triangles. Patches
+            # that fail in turn become triangles on the next round, as before
+            new, n_swept = [], 0
+            for i, r in enumerate(regions):
+                if i in fs and r["type"] == "prim" and r["prim"][0] in SWEPT and len(r["faces"]) >= 8:
+                    for q in layout_patches(ctx, graph, r["faces"], max_area, prm.max_bend):
+                        new.append({"type": "nurbs", "faces": q, "comp": r.get("comp", -1)})
+                    n_swept += 1
+                else:
+                    new.append({**r, "type": "facet"} if i in fs else r)
+            if n_swept:
+                L(f"  {n_swept} swept face(s) failed the geometry check — fitting them as freeform patches instead")
+            if len(failed) > n_swept:
+                L(f"  {len(failed) - n_swept} face(s) failed the geometry check — keeping them as exact facets")
+            regions = new
             B, results = prepare(regions)       # neighbours now meet those facets exactly
+            if n_swept:
+                # these patches skipped the refining passes: hold them to the passes' last limit
+                off = {ri for ri, r in enumerate(regions) if r["type"] == "nurbs"
+                       and results.get(ri, (None, float("inf")))[1] > 1.5 * tol}
+                if off:
+                    regions = [{**r, "type": "facet"} if ri in off else r for ri, r in enumerate(regions)]
+                    B, results = prepare(regions)
         facet_faces = []
         for ri, r in enumerate(regions):
             if r["type"] == "facet" or ri not in faces:
@@ -4627,6 +5043,7 @@ def _build_surface(ctx, label, planes, tol, prm, L, rep, full=None, regions0=Non
                     continue
                 near = near_regions(pts[1], False, "any")   # not the merging: the faces themselves
                 if not near:                                 # become facets
+                    L("  a face could not be drawn and could not be located")
                     break
                 L(f"  {len(near)} face(s) " + ("couldn't be drawn after being written to STEP" if pts[0] == "merge"
                   else "left part of the mesh uncovered (a narrow cusp bridged, or a face in the wrong place)")
@@ -4641,6 +5058,30 @@ def _build_surface(ctx, label, planes, tol, prm, L, rep, full=None, regions0=Non
                     if near:
                         break
             if not near:
+                for _again in range(4):      # removing one sliver can leave the next one invalid: a few rounds
+                    healed = _heal_tiny_invalid(getattr(ctx, "last_back", None), tol, L)
+                    if healed is None:
+                        break
+                    ok2, _p2 = check(healed)
+                    if ok2:
+                        final = healed
+                        break
+                if final is not None:
+                    break
+                try:
+                    nf_, bad_, nsol_ = _seal_report(ctx.last_back) if getattr(ctx, "last_back", None) is not None else (None, None, None)
+                    L(f"  the file read back open ({nf_} open edges, invalid faces {bad_ or 'none'}, {nsol_} solid(s)) and no "
+                      "region could be blamed")
+                    if os.environ.get("TOSTEP_DUMP_ROUNDTRIP") and pts is not None and len(pts):
+                        lab_ = -np.ones(ctx.nF, dtype=np.int64)
+                        for ri_, r_ in enumerate(regions):
+                            lab_[r_["faces"]] = ri_
+                        _, ix_ = tree.query(np.atleast_2d(pts), k=8)
+                        for pt_, row_ in zip(np.atleast_2d(pts)[:6], np.atleast_2d(ix_)[:6]):
+                            L("    point %s: nearest triangles -> regions %s" % (np.round(pt_, 3).tolist(),
+                              [(int(lab_[i_]), regions[lab_[i_]]["type"] if lab_[i_] >= 0 else None) for i_ in row_]))
+                except Exception as e:  # noqa
+                    L(f"  the file read back open and no region could be blamed ({e.__class__.__name__})")
                 break
             L(f"  {len(near)} region(s) didn't survive being written to STEP and read back — rebuilding them as exact facets")
             demote(near)

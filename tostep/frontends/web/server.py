@@ -30,6 +30,7 @@ from urllib.parse import urlparse, parse_qs, unquote, quote
 
 from tostep import version
 from tostep.core import registry
+from tostep.core.hardstep import step_limit, stuck_step
 from tostep.core.job import scale_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -198,6 +199,7 @@ class App:
         self.out = out_dir
         os.makedirs(self.work, exist_ok=True)
         os.makedirs(self.out, exist_ok=True)
+        self._sweep_stale()
         self.reg = reg or registry.discover()
         self.token = secrets.token_urlsafe(16)
         self.files = {}      # id -> {"path", "name"}
@@ -307,35 +309,56 @@ class App:
                     wenv = self.perf.worker_env(st, dict(os.environ))
                     job["status_file"] = os.path.join(self.work, job["id"] + ".status.json")
                     wenv["TOSTEP_STATUS_FILE"] = job["status_file"]
-                    proc = subprocess.Popen(
-                        [sys.executable, "-E", "-s", "-u", "-m", "tostep.core.worker", spec],
-                        cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                        encoding="utf-8", errors="replace", bufsize=1, env=wenv)
-                    job["proc"] = proc
-                    if job.get("cancel"):
-                        proc.kill()
-                    failed = None
-                    for line in proc.stdout:
-                        line = line.rstrip("\n")
-                        job["last_msg"] = time.time()
-                        if line.startswith("@@"):
+                    job["pieces_tmp"] = os.path.join(self.work, job["id"] + "_pieces")     # sliced pieces live here
+                    os.makedirs(job["pieces_tmp"], exist_ok=True)
+                    wenv["TOSTEP_SPLIT_TMP"] = job["pieces_tmp"]
+                    for attempt in (0, 1):
+                        proc = subprocess.Popen(
+                            [sys.executable, "-E", "-s", "-u", "-m", "tostep.core.worker", spec],
+                            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            encoding="utf-8", errors="replace", bufsize=1, env=wenv)
+                        job["proc"] = proc
+                        if job.get("cancel"):
+                            proc.kill()
+                        failed, stuck = None, None
+                        for line in proc.stdout:
+                            line = line.rstrip("\n")
+                            job["last_msg"] = time.time()
+                            if line.startswith("@@"):
+                                try:
+                                    m = json.loads(line[2:])
+                                except ValueError:
+                                    continue
+                                if "p" in m:
+                                    job["progress"] = m["p"]
+                                elif "l" in m:
+                                    job["log"].append(m["l"])
+                                    hb = stuck_step(m["l"]) if attempt == 0 and job["plugin"] == "mesh2step" else None
+                                    if hb and hb[1] > step_limit(hb[0]) and (p or {}).get("mode") != "faceted":
+                                        stuck = hb          # (0.11.4) OpenCASCADE cannot be interrupted: stop it from outside
+                                        proc.kill()
+                                elif "s" in m:
+                                    job["summary"] = m["s"]
+                                elif "d" in m:
+                                    job["facts"] = m["d"]
+                                elif "e" in m:
+                                    failed = m["e"]
+                            elif line.strip():
+                                job["log"].append(line)
+                        rc = proc.wait()
+                        if stuck and not job.get("cancel"):
+                            log(f"Stopped: the step '{stuck[0]}' had run {int(stuck[1] // 60)} min without ending "
+                                "(OpenCASCADE cannot be interrupted, so it is stopped from outside). Converting again as "
+                                "an exact faceted solid, which needs none of the steps that can stick.")
+                            p = {**p, "mode": "faceted"}
+                            with open(spec, "w", encoding="utf-8") as fh:
+                                json.dump({"plugin": job["plugin"], "src": src, "out": tmp_out, "params": p}, fh)
                             try:
-                                m = json.loads(line[2:])
-                            except ValueError:
-                                continue
-                            if "p" in m:
-                                job["progress"] = m["p"]
-                            elif "l" in m:
-                                job["log"].append(m["l"])
-                            elif "s" in m:
-                                job["summary"] = m["s"]
-                            elif "d" in m:
-                                job["facts"] = m["d"]
-                            elif "e" in m:
-                                failed = m["e"]
-                        elif line.strip():
-                            job["log"].append(line)
-                    rc = proc.wait()
+                                os.remove(tmp_out)
+                            except OSError:
+                                pass
+                            continue
+                        break
                     try:
                         os.remove(job.get("status_file") or "")
                     except OSError:
@@ -384,9 +407,51 @@ class App:
                         os.remove(spec)
                     except OSError:
                         pass
+                    if job.get("state") in ("cancelled", "error"):
+                        self._purge_partial(job, tmp_out, log)       # the log stays; the half-made files go
                     self._save_log(job, out_name)
             finally:
                 self._release_slot()
+
+    def _sweep_stale(self):
+        """(0.11.4) At start-up: half-made job files a stopped run left behind (older than 3 hours, so another running
+        copy's jobs are safe). Only the working folder and the pieces folders of sliced jobs; never Files/."""
+        import tempfile
+        cut = time.time() - 3 * 3600
+        for root, keep_ext in ((self.work, (".step", ".json", ".stl")), (tempfile.gettempdir(), ())):
+            try:
+                names = os.listdir(root)
+            except OSError:
+                continue
+            for n in names:
+                f = os.path.join(root, n)
+                try:
+                    if os.path.getmtime(f) > cut:
+                        continue
+                    if os.path.isdir(f) and (n.endswith("_pieces") or n.startswith("tostep_split_")):
+                        shutil.rmtree(f, ignore_errors=True)
+                    elif root == self.work and os.path.isfile(f) and n.endswith(keep_ext):
+                        os.remove(f)
+                except OSError:
+                    pass
+
+    def _purge_partial(self, job, tmp_out, log):
+        """(0.11.4) A stopped or failed job leaves half-made files in the working folder (the unfinished STEP and, for a
+        sliced job, the pieces). They are removed; the log is kept. The result folder under Files/ is never touched:
+        a result is only copied there when a job finishes."""
+        time.sleep(1.0)                                 # a piece's worker needs a moment to see its parent gone
+        gone = 0
+        for f in (tmp_out, job.get("status_file"), job.get("labelled_tmp") if not job.get("labelled_saved") else None):
+            try:
+                if f and os.path.isfile(f) and os.path.dirname(os.path.abspath(f)) == os.path.abspath(self.work):
+                    os.remove(f); gone += 1
+            except OSError:
+                pass
+        d = job.get("pieces_tmp")
+        if d and os.path.isdir(d):
+            shutil.rmtree(d, ignore_errors=True); gone += 1
+        if gone:
+            log("Removed the half-made working files (this log is kept).")
 
     def _save_log(self, job, out_name):
         """(0.11.4) The whole log of every job, kept as a text file beside the result, so it is still there when
@@ -740,9 +805,15 @@ def _core_routes(r):
             import trimesh
             from tostep.plugins.mesh2step import scandetect
             m = trimesh.load(f["path"], force="mesh", process=True)
-            if len(m.faces) <= scandetect.MIN_TRIANGLES:
-                return {"likely": False}
+            from tostep.plugins.mesh2step import splitrun
             m.merge_vertices()
+            n_tris = len(m.faces)
+            slc = {}
+            if n_tris >= splitrun.MIN_TRIANGLES_AUTO:      # (0.11.4) big: offer slicing it into pieces
+                k = splitrun.pieces_for(n_tris, "auto")
+                slc = {"slice": True, "pieces": k, "at_a_time": splitrun.pieces_at_a_time("auto", k)}
+            if n_tris <= scandetect.MIN_TRIANGLES:
+                return {"likely": False}
             a = scandetect.assess(m)
             if not a["likely"]:
                 # a scan that is one closed piece looks like this too; loose pieces and holes are the other clue
@@ -750,8 +821,8 @@ def _core_routes(r):
                 pieces = len(m.split(only_watertight=False))
                 if pieces > 1 or not m.is_watertight:
                     a = scandetect.assess(m, True) if pieces > 1 else a
-            return {"likely": bool(a["likely"]), "why": a["why"], "triangles": a["triangles"],
-                    "jitter": round(a["jitter"], 1), "name": f["name"]}
+            return dict({"likely": bool(a["likely"]), "why": a["why"], "triangles": a["triangles"],
+                         "jitter": round(a["jitter"], 1), "name": f["name"]}, **slc)
         except Exception:  # noqa  (a question is an extra: never stand in the way of the conversion)
             return {"likely": False}
 
@@ -1063,6 +1134,8 @@ def serve(port=0, open_browser=True, work_dir=None, out_dir=None, open_path=""):
     work_dir = work_dir or os.environ.get("TOSTEP_WORK") or os.path.join(ROOT, "runtime", "work")
     out_dir = out_dir or os.environ.get("TOSTEP_OUTPUT") or os.path.join(ROOT, "Files")
     _lower_priority()
+    from tostep.core import tidy           # (0.11.4) an old plug-in left behind by copying a new version over must not load
+    tidy.at_startup(ROOT, print)
     reg = registry.discover()
     app = App(work_dir, out_dir, reg)
     for p in reg.usable():                 # a plugin may want to act on a file named on the command line

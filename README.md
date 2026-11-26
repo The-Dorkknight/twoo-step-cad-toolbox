@@ -67,6 +67,10 @@ Get the zip from the repository's **Releases** page (only the newest four are ke
 Unzip it anywhere and double-click the start file for your system. A small window (Terminal / console) opens and your browser shows the app.
 **Keep that window open while you work; close it to quit.**
 
+**Updating:** unzip the new version over the old folder (your `Files/` and settings stay). Files the old version had and the
+new one does not are moved out of the app's code into `_old_files/` at the next start, so an old plug-in cannot load; to tidy
+the rest of the folder too, run `tools/tidy_install.py` (it lists them and asks first). Nothing is deleted.
+
 **macOS first time:** macOS blocks scripts from the internet. Right-click the `.command` file → Open → Open. If there is no Open button (macOS 15+), open System Settings → Privacy & Security and click "Open Anyway". After that a normal double-click works.
 
 **Using GitHub Desktop** (no terminal needed): clone the repository, then double-click the start file in the folder GitHub Desktop opened (*Repository → Show in Finder / Explorer*).

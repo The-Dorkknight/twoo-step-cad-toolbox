@@ -25,6 +25,19 @@ model is flat or smooth to a fraction of a degree. Before it converts such a fil
 Cancel. *Advanced → Is it a 3D scan?* answers it once and for all. A scan that is not a turned or flat-sided part is converted
 as in 0.11.3. Details and measurements: `docs/research/SCAN_EDGES.md`.
 
+## Slice big meshes (new in 0.11.4)
+The converter keeps one core busy, so a big mesh leaves most of a laptop idle. For a mesh of **400,000 triangles or more** the page
+asks (in the same window as the scan question, or alone if it is not a scan): **Slice it** into a few pieces with flat cuts, convert
+each piece in a process of its own, and stitch them back into one solid; or **Convert it whole** (Classic), with no seams but one core.
+Slicing is faster, and costs a seam where each cut is (a few extra edges).
+
+*Advanced → Slice big meshes* answers it for good (Ask me, Never, Automatically, or a number of pieces; `--split` on the command line).
+*Pieces at a time* is automatic: **one at a time on a slow computer** (two cores or fewer, under 6 GB of memory, or the Potato
+profile) so that nothing stalls, otherwise one fewer than the real cores; set it to One to always go one at a time (`--split-parallel`).
+If the cut cannot be capped (the mesh is open and the clean-up cannot close it) or a piece fails, the mesh is converted whole and the
+log says why. The bench that tests it is `python tools/slicebench.py` (a bar with three bands of scan-like roughness, cut in the
+middle of each band, with alignment bosses to check the pieces came back in place); docs/research/SLICE_STITCH.md has the numbers.
+
 ## 3D scans (new 18 November 2026)
 Scans bring things a CAD export doesn't: floating fragments, bits of the turntable, holes the scanner couldn't
 see, and noise. **Scan clean-up** (Advanced; automatic when the mesh isn't one closed piece) removes loose pieces,
@@ -45,3 +58,13 @@ off* skips all of it. Use **Draft** or **Quick** for scans: on a 653,000-triangl
 Tick **Guesstimate organic areas (fast)** in Settings when the freeform parts of a model only need to be roughly right. *Organic tolerance* (default 0.3 mm) is how far a freeform surface may sit from the mesh inside a patch. **Flat faces, round holes (cylinders), spheres and all edges keep the normal tight tolerance.** With it on, dense meshes are first reduced (staying within a third of the normal tolerance, checked, and kept closed) and the slow patch filler is skipped. Command line: `--guess` or `--guess 0.3`. Works with the Classic and Staged fitters; the FreeCAD and Fusion plug-ins don't offer it yet.
 
 Measured on a 160,000-triangle organic test model (2-core machine): 41 min → 4.3 min, 107 MB → 28 MB STEP, 40,484 → 9,239 faces, max deviation 0.105 → 0.211 mm. It does **not** reduce the number of areas left as triangles (513 vs 450 regions); that needs the boundary work planned next. Parts made only of flats and round features come out identical with it on or off.
+
+### Seam lines (`seam_lines`, Advanced)
+A moulded part made of two halves has a parting line: a long, shallow crease. The converter looks for such lines and keeps
+them as edges, so the smooth surfaces stop at them instead of failing across them (`auto` and `on`: on every mesh; `off`). It costs some time on a part that has them (about half as long again on the piece
+of the S99 soldering iron that holds its grip). The log says how many it found: "Seam lines: 2 shallow seam(s) found".
+
+### Hollow parts (sealed cavities)
+A closed surface inside another one is read the way a slicer reads it: as a sealed cavity (hollow), and a closed surface
+inside a cavity as solid again. The log says so: "Cavities: 1 closed surface(s) lie inside another solid; taken as sealed
+cavities". Separate parts side by side stay separate solids. A bore that runs right through needs nothing special.

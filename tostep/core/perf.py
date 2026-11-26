@@ -210,6 +210,8 @@ def worker_env(s, base=None):
     for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
               "NUMEXPR_NUM_THREADS", "BLIS_NUM_THREADS"):
         env[k] = t
+    env["TOSTEP_THREADS"] = t
+    env["TOSTEP_PROFILE"] = str(s.get("name", ""))
     env["TOSTEP_NICE"] = str(int(s["nice"]))
     env["TOSTEP_GPU"] = "1" if s["gpu"] else "0"
     env["TOSTEP_PARALLEL_ENGINES"] = "1" if s["parallel_engines"] else "0"

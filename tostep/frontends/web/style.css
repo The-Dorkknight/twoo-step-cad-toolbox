@@ -51,6 +51,9 @@ i.x{font-style:normal;font-size:11px;font-weight:650;color:#b7791f;background:rg
 .sw{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin:0 3px 0 8px}
 #wip{background:#b7791f;color:#fff;text-align:center;font-weight:700;padding:6px 10px;font-size:13px}
 #scanq{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;z-index:21;align-items:center;justify-content:center}
+#scanq .sq-opt{display:flex;gap:8px;align-items:flex-start;margin:8px 0;font-size:.92em}
+#scanq .sq-opt input{margin-top:4px}
+#scanq h3{margin:14px 0 4px;font-size:1em}
 #scanq .box{background:var(--card);border-radius:12px;max-width:560px;width:92vw;padding:20px}
 #disc{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;z-index:20;align-items:center;justify-content:center}
 #disc .box{background:var(--card);border-radius:12px;max-width:560px;width:92vw;padding:20px}
