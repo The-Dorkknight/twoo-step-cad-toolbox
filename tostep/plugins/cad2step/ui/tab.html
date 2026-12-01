@@ -1,0 +1,16 @@
+<section id="p-cad" class="hide">
+ <div class="card"><h2>CAD file</h2>
+  <div class="drop" id="d-cad"><b>Drop an IGES, BREP or STEP-family file here</b><br>.igs .iges .brep .stpz .p21 .stp.gz &nbsp;·&nbsp; or click to choose</div>
+  <p class="hint">SAT, Parasolid, SolidWorks, Inventor, CATIA and Fusion files cannot be read here: save STEP or IGES from the program that made them.</p>
+ </div>
+ <div class="card"><h2>Options</h2>
+  <div class="row"><label><input type="checkbox" id="cad-solid" checked> Sew surfaces into a solid</label>
+   <label><input type="checkbox" id="cad-repair" checked> Repair</label>
+   <label>Sew tolerance <input type="number" id="cad-tol" value="0.01" min="0.00001" step="0.001"> mm</label></div>
+  <p class="hint">IGES files are usually loose surfaces, not solids. Sewing joins faces whose edges meet within the tolerance; if they close up, you get a solid.</p>
+ </div>
+ <div class="card"><div class="go"><button class="btn" id="b-cad" onclick="runCad()" disabled>Convert to STEP</button><button class="btn cx hide" id="x-cad" onclick="cancelJob('cad')">Cancel</button><span class="hint" id="f-cad">No file chosen</span></div>
+  <div class="alive" id="al-cad"></div>
+  <div class="bar"><i id="bar-cad"></i></div><pre id="log-cad"></pre>
+  <div class="result" id="res-cad"></div></div>
+</section>

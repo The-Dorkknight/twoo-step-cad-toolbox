@@ -1,7 +1,17 @@
 # Changelog
 
 Newest first. The release notes are cut from the section whose heading starts with the version number
-(`## 0.11.9-wip — the experimental set: tilted cones, thread handling, a turned-part route
+(`## 0.12.0-wip — CAD to STEP: IGES, BREP and wrapped STEP files
+
+Built and tested 1 December 2026. Research note: `docs/research/CAD_FORMATS.md`.
+
+- **New plug-in `cad2step`** (tab "CAD → STEP", `tostep cad in.igs [out.step]`, `--no-solid`, `--no-repair`, `--sew-tolerance`): reads IGES
+  (.igs, .iges), OpenCASCADE BREP (.brep), STEP (.stp, .step, .p21) and wrapped STEP (.stpz, .gz); repairs; sews loose surfaces into a
+  solid when they close up; writes STEP AP214 in mm. Status: experimental. Type is decided by content, then by name.
+- Proprietary formats (SAT, Parasolid, SolidWorks, Inventor, CATIA, Fusion, Rhino, DWG) are refused with one plain sentence: save STEP or IGES from their program.
+- Tests: `tests/test_cad2step.py` (10); contract test lists six built-in plug-ins. Not yet: colours and assemblies, real-world IGES from other CAD programs.
+
+## 0.11.9-wip — the experimental set: tilted cones, thread handling, a turned-part route
 
 Built and tested 1 December 2026. Research note: `docs/research/EXPERIMENTAL_SET.md`. Rule: low-risk fixes in Classic, the rest opt-in
 with Classic as the fallback, asked about on the page like scans and cones.

@@ -1,0 +1,50 @@
+# Required Notice: Copyright Matthew Armstrong (https://github.com/The-Dorkknight)
+# Licensed under the PolyForm Noncommercial License 1.0.0. No warranty.
+# cad2step: IGES, BREP and other STEP-adjacent files -> a clean STEP solid. Contract 1.
+contract = 1
+id = "cad2step"
+name = "CAD to STEP"
+version = "0.1.0"
+status = "experimental"
+summary = "Reads IGES, OpenCASCADE BREP and wrapped or re-labelled STEP files (.stpz, .stp.gz, .p21), repairs them, sews loose surfaces into solids and writes STEP in millimetres."
+kind = "cad"
+requires = ["mesh2step"]
+entry = "tostep.plugins.cad2step:run"
+
+[io]
+inputs = [".igs", ".iges", ".brep", ".brp", ".stpz", ".gz", ".p21", ".stp", ".step"]
+output = "{stem}_cad.step"
+reject = "CAD to STEP needs an IGES (.igs, .iges), BREP (.brep), STEP (.stp, .step, .stpz, .p21) or gzipped STEP file"
+mesh_preview = false
+chain = true
+
+[cli]
+command = "cad"
+hooks = "tostep.plugins.cad2step.cli"
+
+[web]
+tab = "cad"
+title = "CAD → STEP"
+order = 55
+fragment = "ui/tab.html"
+script = "ui/tab.js"
+style = "ui/tab.css"
+
+[[params]]
+name = "make_solid"
+type = "bool"
+default = true
+help = "Sew loose faces together and, when they close up, make a solid of them (IGES files are usually surfaces, not solids)."
+
+[[params]]
+name = "sew_tolerance"
+type = "float"
+default = 0.01
+min = 0.00001
+help = "mm: faces whose edges are closer than this are joined when sewing."
+
+[[params]]
+name = "repair"
+type = "bool"
+default = true
+help = "Run OpenCASCADE's shape repair (gaps, bad edge order, small edges) before writing."

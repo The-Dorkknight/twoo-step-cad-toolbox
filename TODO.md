@@ -83,6 +83,11 @@ Order = agreed build order. "Cheap" = light for the user's computer, or little c
 
 Log everything (CHANGELOG + research note), test + golden gate, update `SOLID_EVIDENCE` PDF, one release zip,
 must finish on a 7th-gen i3 with a heartbeat, options that change geometry are opt-in and logged.
+## CAD to STEP follow-ups (0.12.0)
+
+- [ ] Try real IGES/BREP from SolidWorks, CATIA, Rhino and FreeCAD exports (trimmed surfaces, tolerances); tune the sew tolerance default.
+- [ ] Carry colours and assembly names (XDE reader/writer). [ ] Let the Jetwash and Convert tabs accept IGES by routing through cad2step.
+
 ## Next, ranked (1 December 2026: docs/research/OUTSTANDING_FIXES.md, BLINDSPOTS.md)
 
 0. [~] **0.11.9 built (EXPERIMENTAL_SET.md):** threads (opt-in, exact facets), tilted cones, turned-part route, Classic arc/witness fixes,

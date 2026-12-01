@@ -1,13 +1,15 @@
 <!-- Required Notice: Copyright Matthew Armstrong (https://github.com/The-Dorkknight) -->
 <!-- Licensed under the PolyForm Noncommercial License 1.0.0. No warranty. -->
 
-# Handover: where the project stands (1 December 2026, 0.11.9-wip)
+# Handover: where the project stands (1 December 2026, 0.12.0-wip)
 
 Written at the end of a long working session so the next one can start from this file instead of the chat.
 What to build next: [TODO.md](../TODO.md). Everything below is in the CHANGELOG and the research notes in more detail.
 
 ## Version and checks
 
+* **0.12.0-wip** (1 Dec 2026): new plug-in `cad2step` (`tostep/plugins/cad2step/`, CAD_FORMATS.md): IGES, BREP, STEP re-save, .stpz/.gz to a clean
+  STEP solid. Open: real-world IGES samples, colours/assemblies, a drop of IGES on the Convert tab.
 * **0.11.9-wip** (1 Dec 2026): the experimental set (`docs/research/EXPERIMENTAL_SET.md`): `thread_mode` (`threads.py`), `turn_mode`
   (`ladder.looks_turned`, in `engines.convert`), tilted cones in `cones.py`; each asked about on the page, default "ask", CLI classic. Classic
   got the arc-fit, witness full-ring, warn-only volume (Quad, v2) and 5 x note fixes. Open: profile cut-points, helical thread surface.

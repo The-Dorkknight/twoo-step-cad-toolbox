@@ -24,7 +24,7 @@ from tostep.core import manifest as mf  # noqa: E402
 from tostep.core import params as params_mod  # noqa: E402
 from tostep.core import registry  # noqa: E402
 
-BUILTIN_IDS = {"mesh2step", "jetwash", "hardpoint", "scad2step", "image2step"}
+BUILTIN_IDS = {"mesh2step", "jetwash", "hardpoint", "scad2step", "image2step", "cad2step"}
 FRONTEND_DIRS = {"freecad": os.path.join(ROOT, "tostep", "frontends", "freecad", "TOSTEP"),
                  "fusion": os.path.join(ROOT, "tostep", "frontends", "fusion", "TOSTEP")}
 
@@ -64,7 +64,7 @@ class Registry(unittest.TestCase):
         reg = registry.discover()
         kinds = {p.id: p.m.kind for p in reg.plugins.values() if p.m.kind}
         self.assertEqual(kinds, {"mesh2step": "convert", "jetwash": "wash", "scad2step": "scad",
-                                 "image2step": "image"})
+                                 "image2step": "image", "cad2step": "cad"})
 
     def test_cli_commands_and_tabs_are_unique(self):
         reg = registry.discover()

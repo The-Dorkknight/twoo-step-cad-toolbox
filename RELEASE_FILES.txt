@@ -88,6 +88,7 @@ docs/listing/thingiverse.md
 docs/research/ADDONS.md
 docs/research/BATCH_A.md
 docs/research/BLINDSPOTS.md
+docs/research/CAD_FORMATS.md
 docs/research/CALSHEET.md
 docs/research/CAVITIES_AND_CAD_SEAMS.md
 docs/research/COMBINING.md
@@ -226,6 +227,7 @@ tests/data/runaway_face.step.gz
 tests/test_addons.py
 tests/test_batch_a.py
 tests/test_browser.py
+tests/test_cad2step.py
 tests/test_cad_adapters.py
 tests/test_clean_vents.py
 tests/test_cones.py
@@ -350,6 +352,13 @@ tostep/frontends/web/style.css
 tostep/frontends/web/ui/install.html
 tostep/frontends/web/ui/queue.html
 tostep/plugins/__init__.py
+tostep/plugins/cad2step/__init__.py
+tostep/plugins/cad2step/cad2step.py
+tostep/plugins/cad2step/cli.py
+tostep/plugins/cad2step/manifest.toml
+tostep/plugins/cad2step/ui/tab.css
+tostep/plugins/cad2step/ui/tab.html
+tostep/plugins/cad2step/ui/tab.js
 tostep/plugins/hardpoint/__init__.py
 tostep/plugins/hardpoint/cli.py
 tostep/plugins/hardpoint/manifest.toml
