@@ -3,7 +3,8 @@
 """
 preview3d — triangles + colours for the app's 3D preview of a result STEP (and the
 original mesh, for comparison). Colours: blue = flat, green = cylinder/sphere/cone,
-light grey = smooth NURBS surface, dark = kept as exact facets. Each face gets a slightly
+light grey = smooth NURBS surface, dark = mesh triangles kept as they were (a patch of them;
+a single designed triangle is flat). Each face gets a slightly
 different shade so the face borders show.
 """
 from __future__ import annotations
@@ -18,6 +19,41 @@ COL = {"plane": (0.36, 0.55, 0.95), "round": (0.33, 0.78, 0.45), "nurbs": (0.82,
 
 def _b64(a, dtype):
     return base64.b64encode(np.ascontiguousarray(a, dtype=dtype).tobytes()).decode("ascii")
+
+
+def _facet_faces(core, shape):
+    """Indexes (in face order) of the faces that are mesh triangles kept as they were. (0.11.6)
+
+    A kept facet is a flat face with three straight edges that shares an edge with another such face:
+    faceted regions are patches of mesh triangles. A triangle standing alone is a designed face (the
+    recessed triangle inside a "4", a triangular pocket floor, a gusset) and is shown as flat. Before
+    0.11.6 every three-sided flat face was drawn as a facet, so a clean solid could look faceted."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface, BRepAdaptor_Curve
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FORWARD
+    emap = {}                       # hash -> [(edge, number)]; same edge = IsSame (orientation ignored)
+
+    def num(e):
+        bucket = emap.setdefault(hash(e.Oriented(TopAbs_FORWARD)), [])
+        for other, n in bucket:
+            if other.IsSame(e):
+                return n
+        n = sum(len(b) for b in emap.values())
+        bucket.append((e, n))
+        return n
+
+    tri_edges = {}
+    for fi, f in enumerate(core._explore(shape, core.TopAbs_FACE)):
+        face = core._cast("Face", f)
+        if not BRepAdaptor_Surface(face).GetType().name.endswith("Plane"):
+            continue
+        es = [core._cast("Edge", e) for e in core._explore(face, TopAbs_EDGE)]
+        if len(es) == 3 and all(BRepAdaptor_Curve(e).GetType().name.endswith("Line") for e in es):
+            tri_edges[fi] = [num(e) for e in es]
+    owners = {}
+    for fi, ids in tri_edges.items():
+        for i in ids:
+            owners.setdefault(i, set()).add(fi)
+    return {fi for fi, ids in tri_edges.items() if any(len(owners[i]) > 1 for i in ids)}
 
 
 def step_preview(path, max_tris=250_000):
@@ -37,10 +73,11 @@ def step_preview(path, max_tris=250_000):
         mesh_shape(shape, max(diag * 1.5e-3, 1e-3), 0.35)
     except ImportError:
         BRepMesh_IncrementalMesh(shape, max(diag * 1.5e-3, 1e-3), False, 0.35, True)
+    facets = _facet_faces(core, shape)
     P, C = [], []
     counts = {k: 0 for k in COL}
     rng = np.random.default_rng(7)
-    for f in core._explore(shape, core.TopAbs_FACE):
+    for fi, f in enumerate(core._explore(shape, core.TopAbs_FACE)):
         face = core._cast("Face", f)
         loc = TopLoc_Location()
         tri = core._S(BRep_Tool, "Triangulation")(face, loc)
@@ -48,10 +85,7 @@ def step_preview(path, max_tris=250_000):
             continue
         t = BRepAdaptor_Surface(face).GetType().name
         if t.endswith("Plane"):
-            # a facet is a flat face with three straight edges (a disc cut by three arcs is not)
-            es = [core._cast("Edge", e) for e in core._explore(face, TopAbs_EDGE)]
-            straight = len(es) == 3 and all(BRepAdaptor_Curve(e).GetType().name.endswith("Line") for e in es)
-            kind = "facet" if straight else "plane"
+            kind = "facet" if fi in facets else "plane"
         elif t.endswith(("Cylinder", "Sphere", "Cone", "Torus", "Revolution", "Extrusion")):
             kind = "round"      # (lathe and swept surfaces are exact shapes too)
         else:

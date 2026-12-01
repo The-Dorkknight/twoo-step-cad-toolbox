@@ -37,6 +37,7 @@ def make_part(spec, folder):
     """A case's input: a file from the repository, or a mesh built from a recipe."""
     if isinstance(spec, str):
         return os.path.join(ROOT, spec)
+    import numpy as np
     import trimesh
     kind = spec["make"]
     if kind == "box":
@@ -44,6 +45,14 @@ def make_part(spec, folder):
     elif kind == "cylinder":
         m = trimesh.creation.cylinder(radius=spec.get("radius", 10), height=spec.get("height", 30),
                                       sections=spec.get("sections", 96))
+    elif kind == "cone":                                      # (0.11.7) from Unslice's lessons: a cone must stay a cone
+        m = trimesh.creation.cone(radius=spec.get("radius", 10), height=spec.get("height", 25),
+                                  sections=spec.get("sections", 96))
+    elif kind == "revolve":                                   # (0.11.8) a lathe profile (r, z) turned about z
+        m = trimesh.creation.revolve(np.array(spec["profile"], float), sections=spec.get("sections", 96))
+    elif kind == "torus":                                     # (0.11.9) a turned ring: the turned-part route's case
+        m = trimesh.creation.torus(spec.get("major", 15), spec.get("minor", 4), major_sections=spec.get("sections", 96),
+                                   minor_sections=spec.get("minor_sections", 48))
     elif kind == "sphere":
         m = trimesh.creation.icosphere(subdivisions=spec.get("subdivisions", 4), radius=spec.get("radius", 15))
     elif kind == "stepped":                                   # two stacked boxes: a stepped block

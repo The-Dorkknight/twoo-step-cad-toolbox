@@ -9,18 +9,25 @@ async function preview(){$('prev-i').textContent='Tracing…';$('prev').innerHTM
 function convParams(){return{units:$('units').value,mode:modeNow(),tol:$('tol').value,
   engine:document.querySelector('input[name=engine]:checked').value,
   axis:$('axis').value,simplify:$('simp').value,source:$('src').value,slice_at:$('sliceat').value,height:$('height').value,
-  max_slices:$('maxs').value,sensitivity:$('sens').value,smooth_sketch:$('ssk').checked,symmetric:$('sym').checked,heights:$('heights').value,
+  max_slices:$('maxs').value,sensitivity:$('sens').value,loft_picker:$('lpick').value,smooth_sketch:$('ssk').checked,symmetric:$('sym').checked,heights:$('heights').value,
   plane_angle:$('plane').value,crease_angle:$('crease').value,patch_size:$('patch').value,max_bend:$('bend').value,
-  primitives:$('prim').checked,memory_guard:$('memg').checked,guess:$('guess').checked,organic_tol:$('otol').value,decimate:$('dec').value,smooth:$('smooth').value,budget_s:$('budget').value,gap_fill:$('gapf').value,scan_cleanup:$('scanc').value,scan_mode:$('scanm').value,texture:$('texm').value,clean_vents:$('cvent').checked,split:$('splitm').value,split_parallel:$('splitp').value}}
+  primitives:$('prim').checked,memory_guard:$('memg').checked,guess:$('guess').checked,organic_tol:$('otol').value,decimate:$('dec').value,smooth:$('smooth').value,budget_s:$('budget').value,gap_fill:$('gapf').value,scan_cleanup:$('scanc').value,scan_mode:$('scanm').value,cone_mode:$('conem').value,thread_mode:$('thrm').value,turn_mode:$('turnm').value,texture:$('texm').value,clean_vents:$('cvent').checked,volume_guard:$('volg').value,strict_outlines:(modeNow()==='extrude'?$('sstrict'):$('strictol')).checked,split:$('splitm').value,split_parallel:$('splitp').value}}
 let SCANQ=null;
 function scanAnswer(a){
   const sl=document.querySelector('input[name="sq-sl"]:checked');
   $('scanq').style.display='none';const f=SCANQ;SCANQ=null;
-  if(f)f(a===null?null:{scan:a,split:sl?sl.value:'off'})}
+  const cn=document.querySelector('input[name="sq-cn"]:checked'),th=document.querySelector('input[name="sq-th"]:checked'),tu=document.querySelector('input[name="sq-tu"]:checked');
+  if(f)f(a===null?null:{scan:a,split:sl?sl.value:'off',cone:cn?cn.value:'classic',thread:th?th.value:'classic',turn:tu?tu.value:'classic'})}
 function askScan(info){return new Promise(res=>{
-  SCANQ=res;const scan=!!info.likely,big=!!info.slice;
-  $('scanq-title').textContent=scan?'This looks like a 3D scan':'This is a big mesh';
-  $('scanq-why').textContent=scan?info.why+'.':(info.triangles||'')+' triangles.';
+  SCANQ=res;const scan=!!info.likely,big=!!info.slice,cn=(info.cones||[]).length,tn=(info.threads||[]).length,un=info.turned?1:0;
+  $('scanq-title').textContent=scan?'This looks like a 3D scan':big?'This is a big mesh':(un&&!cn&&!tn?'This looks like a turned part':tn&&!cn?(tn===1?'A screw thread was found':'Screw threads were found'):cn===1?'A cone was found':cn+' cones were found');
+  $('scanq-why').textContent=scan?info.why+'.':big?(info.triangles||'')+' triangles.':'';
+  $('scanq-cone').style.display=cn?'':'none';
+  $('scanq-turn').style.display=un?'':'none';
+  if(un)$('sq-turn').textContent=info.turned;
+  $('scanq-thread').style.display=tn?'':'none';
+  if(tn)$('sq-threads').textContent=info.threads.join('; ');
+  if(cn)$('sq-cones').textContent=info.cones.slice(0,4).join('; ')+(cn>4?' …':'');
   $('scanq-scan-part').style.display=scan?'':'none';
   $('scanq-scan').style.display=scan?'':'none';$('scanq-cad').style.display=scan?'':'none';
   $('scanq-go').style.display=scan?'none':'';
@@ -30,17 +37,23 @@ function askScan(info){return new Promise(res=>{
   $('scanq').style.display='flex';(scan?$('scanq-scan'):$('scanq-go')).focus()})}
 async function runConv(){
   const p=convParams();const mode=p.mode;
-  const askS=p.scan_mode==='auto',askP=p.split==='ask';
-  if((mode==='surface'||mode==='faceted')&&(askS||askP)){
+  const askS=p.scan_mode==='auto',askP=p.split==='ask',askC=p.cone_mode==='ask'&&mode==='surface',askT=p.thread_mode==='ask'&&mode==='surface',askU=p.turn_mode==='ask'&&mode==='surface'&&p.engine==='classic';
+  if(p.cone_mode==='ask')p.cone_mode='classic';
+  if(p.thread_mode==='ask')p.thread_mode='classic';
+  if(p.turn_mode==='ask')p.turn_mode='classic';
+  if((mode==='surface'||mode==='faceted')&&(askS||askP||askC||askT||askU)){
     const b=$('b-conv');b.disabled=true;const was=b.textContent;b.textContent='Looking at the mesh…';
-    let info={likely:false};try{info=await api('/api/scancheck',{file:sel.conv})}catch(e){}
+    let info={likely:false};try{info=await api('/api/scancheck',{file:sel.conv,cones:askC,threads:askT,turned:askU})}catch(e){}
     b.textContent=was;b.disabled=false;
-    info.likely=!!info.likely&&askS;info.slice=!!info.slice&&askP;
-    if(info.likely||info.slice){
+    info.likely=!!info.likely&&askS;info.slice=!!info.slice&&askP;info.cones=askC?(info.cones||[]):[];info.threads=askT?(info.threads||[]):[];info.turned=askU?(info.turned||''):'';
+    if(info.likely||info.slice||info.cones.length||info.threads.length||info.turned){
       const a=await askScan(info);
       if(a===null||a===undefined)return;
       if(info.likely){p.scan_mode=a.scan;if(a.scan==='cad'){p.engine='classic'}}
       if(info.slice)p.split=a.split;
+      if(info.cones.length)p.cone_mode=a.cone;
+      if(info.threads.length)p.thread_mode=a.thread;
+      if(info.turned)p.turn_mode=a.turn;
     }
   }
   start('conv','convert',p)}
@@ -75,7 +88,7 @@ function preApply(id){const adv=id==='advanced';const P=PRESETS.presets.find(p=>
     for(const k in val){const e=$(val[k]);e.value=s[k];e.dispatchEvent(new Event('input',{bubbles:true}))}
     const chk={primitives:'prim',memory_guard:'memg',guess:'guess'};
     for(const k in chk){const e=$(chk[k]);e.checked=!!s[k];e.dispatchEvent(new Event('change',{bubbles:true}))}
-    $('gapf').value=s.gap_fill||'plate';$('scanm').value=s.scan_mode||'auto';$('texm').value=s.texture||'off';$('cvent').checked=!!s.clean_vents;$('splitm').value=s.split||'ask';$('splitp').value=s.split_parallel||'auto';
+    $('gapf').value=s.gap_fill||'plate';$('scanm').value=s.scan_mode||'auto';$('conem').value=s.cone_mode||'ask';$('thrm').value=s.thread_mode||'ask';$('turnm').value=s.turn_mode||'ask';$('texm').value=s.texture||'off';$('cvent').checked=!!s.clean_vents;$('splitm').value=s.split||'ask';$('splitp').value=s.split_parallel||'auto';
     $('scanc').value=s.scan_cleanup||'auto';
     $('otol').disabled=!s.guess;$('pre-d').textContent='';try{localStorage.setItem('tostep-preset-base',id)}catch(e){}}
   else $('pre-d').textContent='Every setting is shown below. Change anything you like; picking a preset again sets them back.';

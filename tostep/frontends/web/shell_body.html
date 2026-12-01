@@ -8,6 +8,18 @@ Classic engine, which can take a lot longer on a dense mesh.</p></div>
 <div id="scanq-slice"><h3>Slice it?</h3>
 <label class="sq-opt"><input type="radio" name="sq-sl" value="auto" checked> <span><b>Slice it</b> into <span id="sq-n">2</span> pieces with flat cuts, convert each piece in a process of its own, and stitch them back into one solid. Faster on a big mesh, because the converter keeps only one core busy. The cost: a seam where each cut is, with a few extra edges. <span id="sq-par"></span></span></label>
 <label class="sq-opt"><input type="radio" name="sq-sl" value="off"> <span><b>Convert it whole</b> (Classic): no seams, but one core and a long wait on a big mesh.</span></label></div>
+<div id="scanq-cone" style="display:none"><h3>Cones: classic or experimental?</h3>
+<p style="font-size:.92em;margin:4px 0">Found: <span id="sq-cones"></span>.</p>
+<label class="sq-opt"><input type="radio" name="sq-cn" value="classic" checked> <span><b>Classic</b>, as before: a countersink comes out as many flat strips, a chamfer as sphere faces or a cone as freeform patches. Well tested.</span></label>
+<label class="sq-opt"><input type="radio" name="sq-cn" value="experimental"> <span><b>EXPERIMENTAL cone recognition</b>: each one becomes a true cone face (a countersink plate went from 103 faces to 8). New in 0.11.8: check the result. Change the default under Settings → Cones.</span></label></div>
+<div id="scanq-turn" style="display:none"><h3>Turned part: classic or experimental?</h3>
+<p style="font-size:.92em;margin:4px 0">Found: <span id="sq-turn"></span>.</p>
+<label class="sq-opt"><input type="radio" name="sq-tu" value="classic" checked> <span><b>Classic</b>, as before: well tested, but a round part can come out as many freeform patches (a torus: 56 patches).</span></label>
+<label class="sq-opt"><input type="radio" name="sq-tu" value="experimental"> <span><b>EXPERIMENTAL turned-part route</b>: the lathe shapes are found first and written as true revolved faces (the same torus: 9 faces, about five times faster). New in 0.11.9: check the result. Change the default under Settings → Turned parts.</span></label></div>
+<div id="scanq-thread" style="display:none"><h3>Screw thread: classic or experimental?</h3>
+<p style="font-size:.92em;margin:4px 0">Found: <span id="sq-threads"></span>.</p>
+<label class="sq-opt"><input type="radio" name="sq-th" value="classic" checked> <span><b>Classic</b>, as before: every turn is fitted as small pieces. Well tested, but a threaded rod takes about a minute and comes out as hundreds of facet regions.</span></label>
+<label class="sq-opt"><input type="radio" name="sq-th" value="experimental"> <span><b>EXPERIMENTAL thread handling</b>: the threaded stretch is kept as exact facets straight away (fast, nothing lost); the shank, head and flats are still fitted as true faces. It is not turned into a true helical surface. New in 0.11.9: check the result. Change the default under Settings → Screw threads.</span></label></div>
 <div class="row" style="margin-top:12px;gap:10px;flex-wrap:wrap"><button class="btn" id="scanq-scan" onclick="scanAnswer('scan')">Yes, treat it as a scan</button>
 <button class="btn alt" id="scanq-cad" onclick="scanAnswer('cad')">No, it's CAD: use Classic</button>
 <button class="btn" id="scanq-go" onclick="scanAnswer('keep')" style="display:none">Convert</button>

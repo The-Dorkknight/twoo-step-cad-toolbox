@@ -3,10 +3,12 @@
 """
 registry — finds the plugins, reads their manifests, and loads their code only when asked.
 
-Built-in plugins are the folders under tostep/plugins/ that hold a manifest.toml. More can be
-named in TOSTEP_PLUGIN_PATH (folders that contain plugin folders, separated like PATH). A plugin
-added that way is Python code that runs with your rights: install only ones you trust. A built-in
-plugin of the same id always wins.
+Built-in plugins are the folders under tostep/plugins/ that hold a manifest.toml. Add-ons (plug-ins
+kept in their own repositories, such as Unslice) are found in the toolbox's own plugins/ folder (next to
+run_tostep.py; the Install tab's "Install or update a plug-in" puts them there, see addons.py) and in
+the folders named in TOSTEP_PLUGIN_PATH (folders that contain plugin folders, separated like PATH). An
+add-on is Python code that runs with your rights: install only ones you trust. A built-in plugin of the
+same id always wins.
 
 A broken plugin never takes the others down: its error is kept (registry.errors) and shown by
 `tostep plugins`, and everything else works.
@@ -22,10 +24,19 @@ from . import manifest as mf
 BUILTIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "plugins")
 
 
+# the toolbox's own add-on folder (0.11.6): <toolbox>/plugins, or TOSTEP_ADDON_DIR
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def addon_dir():
+    return os.environ.get("TOSTEP_ADDON_DIR") or os.path.join(ROOT, "plugins")
+
+
 class Plugin:
-    def __init__(self, m: mf.Manifest, builtin: bool):
+    def __init__(self, m: mf.Manifest, builtin: bool, source: str = ""):
         self.m = m
         self.builtin = builtin
+        self.source = source or ("built in" if builtin else "from TOSTEP_PLUGIN_PATH")
         self.problem = ""                 # why it cannot be used (missing requirement, ...)
 
     @property
@@ -103,14 +114,14 @@ class Registry:
         return out
 
     # ---- building
-    def _add(self, m, builtin, folder_name):
+    def _add(self, m, builtin, folder_name, source=""):
         if m.id in self.plugins:
             self.errors.append((folder_name, f"id {m.id!r} is already taken by "
                                 f"{'a built-in' if self.plugins[m.id].builtin else 'another'} plugin"))
             return
-        self.plugins[m.id] = Plugin(m, builtin)
+        self.plugins[m.id] = Plugin(m, builtin, source)
 
-    def scan(self, root, builtin, package_prefix=""):
+    def scan(self, root, builtin, package_prefix="", source=""):
         if not os.path.isdir(root):
             return
         for name in sorted(os.listdir(root)):
@@ -122,7 +133,14 @@ class Registry:
             except mf.ManifestError as e:
                 self.errors.append((name, str(e)))
                 continue
-            self._add(m, builtin, name)
+            own = builtin
+            if builtin and package_prefix and any(
+                    d and not d.startswith(package_prefix) for d in (m.entry, m.cli_hooks, m.web_routes)):
+                # (0.11.6) an add-on copied into the built-in folder: its code is imported by its own name
+                # ('unslice', not 'tostep.plugins.unslice'), so treat it as an add-on or nothing of it loads
+                own = False
+                source = "an add-on in the built-in folder (better in the toolbox's plugins/ folder)"
+            self._add(m, own, name, source if not own else "")
 
     def check(self):
         """Mark plugins whose requirements are missing, unusable or circular."""
@@ -166,14 +184,15 @@ _cache = None
 
 
 def discover(fresh=False):
-    """The registry for this process: built-ins plus TOSTEP_PLUGIN_PATH."""
+    """The registry for this process: built-ins, the toolbox's plugins/ folder, then TOSTEP_PLUGIN_PATH."""
     global _cache
     if _cache is not None and not fresh:
         return _cache
     reg = Registry()
     reg.scan(BUILTIN, True, "tostep.plugins.")
+    reg.scan(addon_dir(), False, source="installed in the toolbox's plugins folder")
     for root in filter(None, os.environ.get("TOSTEP_PLUGIN_PATH", "").split(os.pathsep)):
-        reg.scan(root, False)
+        reg.scan(root, False, source="from TOSTEP_PLUGIN_PATH")
     reg.check()
     _cache = reg
     return reg

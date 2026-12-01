@@ -22,9 +22,9 @@ Floating-point results differ in the last digits between operating systems and l
 regression (an extra face, a bigger deviation, an open solid) fails and a rounding difference does not.
 
 ## The cases
-Each case in `golden.json` has a `why`: what that part guards. Read the file; it is the list. One is a **known weakness locked in
-as it is today**: `cylinder` (Classic leaves a 96-sided cylinder as 98 flat strips, so its face limit is 3 to 98). The limit can
-only be tightened, and the two cases after it show Standard and Quick already get 3 faces.
+Each case in `golden.json` has a `why`: what that part guards. Read the file; it is the list. `cylinder` was a **known weakness
+locked in** (Classic left a 96-sided cylinder as 98 flat strips, limit 3 to 98); since 0.11.5 the cylinder witness gives 3
+faces and the limit is tightened to 3 to 5, like the Standard and Quick cases after it.
 
 ## Adding a case (do this every time a bug is fixed)
 1. Run `python tools/golden.py --observe` (or `--cases yourcase`) to see what the current code produces. Add the part's recipe

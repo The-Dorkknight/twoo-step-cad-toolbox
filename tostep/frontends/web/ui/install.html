@@ -6,4 +6,11 @@
   <div class="row"><button class="btn2" onclick="integ('menu')">Add Twoo STEP CAD Toolbox to the app menu</button><span class="hint">Linux: start it like any other app.</span></div>
   <div class="row"><button class="btn2" onclick="integ('files')">Add right-click entries</button><button class="btn2" onclick="integ('files-remove')">Remove them</button><span class="hint">Linux Mint (Nemo), GNOME Files, Windows Send to: <b>Convert to STEP</b> for a mesh or an OpenSCAD model, and <b>Live-link</b> for a .scad.</span></div>
   <pre id="log-plug" style="min-height:60px;margin-top:12px"></pre></div>
+ <div class="card"><h2>Add-on plug-ins</h2>
+  <p class="hint">Plug-ins made apart from the toolbox (Unslice, for example) come as a .zip. Pick it here: it is installed in the toolbox's <b>plugins</b> folder, or updated if an older copy is there (a newer copy is kept unless you tick the box). Then restart the toolbox (the button appears after an install) to see its tab.</p>
+  <div class="row"><button class="btn" onclick="plugPick()">Install or update a plug-in (.zip)…</button>
+   <label class="hint"><input type="checkbox" id="plug-force"> allow going back to an older version</label>
+   <button class="btn hide" id="plug-restart" onclick="plugRestart()">Restart the toolbox now</button></div>
+  <div id="plug-list" class="hint" style="margin-top:8px">…</div>
+  <pre id="log-addon" style="min-height:40px;margin-top:12px"></pre></div>
 </section>

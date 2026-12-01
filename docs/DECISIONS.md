@@ -26,6 +26,8 @@ line and points to the old one ([LEGACY.md](../LEGACY.md)).
 **Why:** pluggy hooks, a `dropins/` folder, install-from-zip, a bundled loader and a glue file touching the page, the server and the command line were the largest source of "how does this connect" questions. Plug-ins in the repository plus `TOSTEP_PLUGIN_PATH` do the same job with one mechanism.
 **Costs:** a person who wants a private tool needs to point an environment variable at a folder instead of clicking *Install*.
 **Would change if:** real users ask for install-from-zip. It can be added on top of the registry without changing the contract.
+**Changed 2026-11-30 (0.11.6):** asked for (Unslice). Install-from-zip came back as a thin layer: it only copies a
+plug-in folder into `plugins/`, which the same registry scans. No hooks, no loader, no glue; the contract is unchanged.
 
 ## D5 · Environment variables are `TOSTEP_*`
 **Why:** the prefix names the product; the old and new can run side by side. Nothing reads `STL2STEP_*` any more (a test checks).

@@ -653,6 +653,7 @@ def convert(in_path, out_path, prm=None, log=None, progress=None):
     rep.n_nurbs = rep.n_faces
     rep.step_volume = core._volume(back) if rep.is_solid else 0.0
     rep.mean_dev, rep.max_dev, rep.worst_at, rep.tol = mean_d, max_d, worst, target
+    core.warn_volume(rep, back, mesh, tol, log, getattr(prm, "volume_guard", "warn"))
     rep.ok = True
     rep.seconds = time.time() - t0
     rep.route = "quad patches (" + name + ")"

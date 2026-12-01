@@ -221,6 +221,10 @@ def save(src_path, dst_path, scale, ctx, regions, tol, angle, log):
     # welded corners of the file's own triangles (exact float32 match, as slicers weld)
     _, inv = np.unique(arr["v"].reshape(-1, 3), axis=0, return_inverse=True)
     tri_v = np.asarray(inv).ravel().reshape(-1, 3)
+    # (0.11.5, TODO A3) "closed" said only after the STL round trip: these are the file's own float32 corners joined
+    # exactly as a slicer joins them, so this is what a reader of the labelled file will find
+    from tostep.core import meshnp
+    stl_ok = meshnp.closed(None, tri_v, weld=False, wound=False)
     a, b = _edge_pairs(tri_v)
     m = (face[a] != face[b]) & (face[a] >= 0) & (face[b] >= 0)
     fcol = hstl.colour(len(keys), set(zip(face[a][m].tolist(), face[b][m].tolist())), hstl.FACE_COLOURS)
@@ -247,7 +251,9 @@ def save(src_path, dst_path, scale, ctx, regions, tol, angle, log):
     with open(dst_path, "wb") as f:
         f.write(head + struct.pack("<I", len(arr)) + body)
     log(f"Saved labelled STL: {dst_path} ({len(keys)} faces, {int(hard.sum())} hardpoints"
-        + ("" if exact else "; the input wasn't a binary STL, so it was rewritten as one") + ")")
+        + ("" if exact else "; the input wasn't a binary STL, so it was rewritten as one")
+        + ("; closed as an STL" if stl_ok else "; NOT closed as an STL (a slicer reading it back will find open or "
+           "pinched edges)") + ")")
     return str(dst_path)
 
 

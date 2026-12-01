@@ -42,6 +42,7 @@ import numpy as np
 import trimesh
 
 from tostep.plugins.mesh2step import meshfix                     # trimesh.repair.fix_normals without the pure-Python graph walk
+from tostep.core import meshnp                                     # (0.11.5) closed reductions
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
@@ -129,6 +130,8 @@ class Report:
     is_valid: bool = False
     mesh_volume: float = 0.0
     step_volume: float = 0.0
+    volume_note: str = ""
+    tol: float = 0.0
     max_dev: float = float("nan")
     mean_dev: float = float("nan")
     seconds: float = 0.0
@@ -143,10 +146,18 @@ class Report:
         if self.mesh_volume and self.step_volume:
             dv = 100.0 * (self.step_volume - self.mesh_volume) / self.mesh_volume
             lines.append(f"Volume: mesh {self.mesh_volume:.2f} mm³, STEP {self.step_volume:.2f} mm³ ({dv:+.3f}%)")
+        if self.volume_note:
+            lines.append(f"  Volume check: {self.volume_note}")
         if not math.isnan(self.max_dev):
             lines.append(f"Deviation from mesh: mean {self.mean_dev:.4f} mm, max {self.max_dev:.4f} mm")
+            if self.tol > 0 and self.max_dev > 5 * self.tol:
+                lines.append(f"  Note: at its worst the STEP is {self.max_dev / self.tol:.1f} times the tolerance away from the mesh.")
         lines.append(f"Time: {self.seconds:.1f} s")
         return "\n".join(lines)
+
+
+def mode_guard_ok(prm):
+    return getattr(prm, "mode", "surface") != "faceted" and getattr(prm, "volume_guard", "warn") != "off"
 
 
 # ---------------------------------------------------------------- mesh prep
@@ -281,6 +292,7 @@ def simplify_keep_features(ctx, label, planes, prm, tol, target, log):
     shaped = {r: f for r, f in groups.items() if kind[r] != "plane"}
     shaped_area = sum(ctx.area[f].sum() for f in shaped.values()) or 1.0
     budget = max(target - plane_est, int(0.25 * target))
+    meshnp.silent(log, f"Reducing {len(groups):,} regions one by one (pyfqmr)", ctx.nF)
     verts, faces, off = [], [], 0
     for r, fids in groups.items():
         sub_f = ctx.F[fids]
@@ -313,6 +325,16 @@ def simplify_keep_features(ctx, label, planes, prm, tol, target, log):
     m.remove_unreferenced_vertices()
     m = _collapse_tiny_edges(m, prm, lambda *a: None)     # same clean-up a loaded mesh gets
     meshfix.fix_normals(m)
+    if not m.is_watertight:
+        # (0.11.5, TODO A2) second try without the process=True merge: doubled faces dropped (both copies), vertices
+        # joined only where float32 makes them one spot (pyfqmr leaves these on rough areas)
+        V2, F2 = meshnp.clean_reduced(uniq, inv.ravel()[F])
+        if meshnp.closed(V2, F2, weld=False):
+            m2 = _collapse_tiny_edges(trimesh.Trimesh(V2, F2, process=False), prm, lambda *a: None)
+            meshfix.fix_normals(m2)
+            if m2.is_watertight:
+                log("  (the reduction kept closed once doubled faces were dropped instead of merging close points)")
+                m = m2
     if not m.is_watertight:
         log("Feature-preserving reduction couldn't keep the mesh closed — using the full mesh instead")
         return None
@@ -1956,6 +1978,8 @@ def _invalid_face_points(shape):
 
 def _safe_unify(shape, tol, log):
     """Merge same-surface faces, but never at the cost of a watertight, valid solid."""
+    meshnp.silent(log, "Merging faces that share one surface (OpenCASCADE)",
+                  sum(1 for _ in _explore(shape, TopAbs_FACE)), "unify", "faces")
     if not _sealed(shape):
         return _unify(shape, tol)          # was already open: merging can't make it worse
     merged = _unify(shape, tol)
@@ -2118,6 +2142,10 @@ def convert(in_path, out_path, prm: Params | None = None, log=None, progress=Non
             rep.step_volume = _volume(back)
         orig = trimesh.Trimesh(np.array(mesh.vertices), np.array(mesh.faces), process=False)
         rep.mean_dev, rep.max_dev = measure_deviation(orig, back, tol)
+        rep.tol = max(tol, getattr(prm, "organic_tol", 0.0) or 0.0)
+    if mode_guard_ok(prm):
+        from tostep.plugins.mesh2step import classic as _core
+        _core.warn_volume(rep, shape, mesh, tol, L, getattr(prm, "volume_guard", "warn"))
     if prm.save_labelled and prm.mode != "faceted":
         try:
             hardpoints.save(in_path, prm.save_labelled, prm.scale, ctx, getattr(ctx, "final_regions", None),

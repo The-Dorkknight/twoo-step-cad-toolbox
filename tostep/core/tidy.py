@@ -13,7 +13,7 @@ folders is a leftover.
     python -m tostep.core.tidy --write-list (for the maintainer: writes RELEASE_FILES.txt before a release is zipped)
 
 Leftovers are MOVED into _old_files/<date and time>/, never deleted, so nothing is lost. Your own things are never
-touched: Files/, Output/, runtime/, settings.json, tostep_location.txt, logs, .git and virtual environments.
+touched: Files/, Output/, runtime/, plugins/ (installed add-ons), settings.json, tostep_location.txt, logs, .git and virtual environments.
 At start-up the app moves leftovers under tostep/ (the code: the only place where they can change what the app does)
 by itself, unless the folder is a git repository (a developer's copy, where new files are expected).
 """
@@ -31,6 +31,7 @@ KEEP_TOP = {"runtime", "Output", "Files", ".git", ".venv", "venv", OLD, "dist", 
 KEEP_FILES = {"settings.json", "tostep_location.txt", ".DS_Store", "Thumbs.db", "desktop.ini"}
 KEEP_SUFFIX = (".log", ".pyc", ".pyo")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ADDONS = "plugins"          # (0.11.6) installed add-on plug-ins (Unslice...): never listed, never moved
 
 
 def _files(root):
@@ -42,6 +43,9 @@ def _files(root):
             dirs[:] = [x for x in dirs if x not in KEEP_TOP]
             rel = ""
         dirs[:] = [x for x in dirs if x != "__pycache__" and not x.endswith(".egg-info")]
+        if rel == ADDONS:                     # (0.11.6) the add-on folder is the user's: only its README is ours
+            dirs[:] = []
+            files = [f for f in files if f == "README.md"]
         for f in files:
             if f in KEEP_FILES or f.endswith(KEEP_SUFFIX):
                 continue
@@ -95,13 +99,40 @@ def move(root, names, log=print):
     return dest
 
 
+def _rescue_addons(root, extra, log=print):
+    """(0.11.6) An add-on copied by hand into tostep/plugins/<id>/ (its entry is not tostep.plugins...) is moved into
+    the add-on folder plugins/<id>/ (where it belongs and is kept) instead of into _old_files. Returns what is left."""
+    pre = "tostep/plugins/"
+    ids = sorted({f[len(pre):].split("/")[0] for f in extra if f.startswith(pre) and f.count("/") >= 3})
+    for pid in ids:
+        src = os.path.join(root, "tostep", "plugins", pid)
+        mp = os.path.join(src, "manifest.toml")
+        dest = os.path.join(root, ADDONS, pid)
+        if not os.path.isfile(mp) or os.path.exists(dest):
+            continue
+        try:
+            with open(mp, encoding="utf-8") as fh:
+                text = fh.read()
+            if "tostep.plugins." in text or 'entry' not in text:
+                continue
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            shutil.move(src, dest)
+            log(f"The add-on '{pid}' was in the toolbox's own code folder; moved it to {dest}, where add-ons go")
+            extra = [f for f in extra if not f.startswith(pre + pid + "/")]
+        except OSError:
+            continue
+    return extra
+
+
 def at_startup(root=ROOT, log=print):
     """The app's own check: leftovers in the code (tostep/) are moved aside, so an old plug-in or module cannot be
     loaded by the new version. Not in a git repository (a developer's copy). Never raises."""
     try:
         if os.path.isdir(os.path.join(root, ".git")):
             return None
-        return move(root, leftovers(root, only=("tostep",)), log)
+        extra = leftovers(root, only=("tostep",))
+        extra = _rescue_addons(root, extra, log)
+        return move(root, extra, log)
     except Exception as e:  # noqa
         log(f"(The check for files left over from an older version did not run: {e})")
         return None

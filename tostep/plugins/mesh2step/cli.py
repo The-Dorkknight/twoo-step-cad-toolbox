@@ -49,6 +49,9 @@ def add_arguments(ap):
                     help="loft: use these slice heights (mm along the axis) instead of picking them")
     ap.add_argument("--max-slices", type=int, default=15, help="loft: most cross-sections used")
     ap.add_argument("--sensitivity", type=float, default=0.02, help="loft: lower = more slices")
+    ap.add_argument("--loft-picker", choices=["area", "shape"], default="area",
+                    help="loft: area = as before; shape = Douglas-Peucker on section size and centre (0.02 mm, up "
+                         "to 24 sections; more accurate, more faces)")
     ap.add_argument("--units", choices=["mm", "in", "inches", "cm", "m"], default="mm",
                     help="units the mesh was modelled in (STEP is written in mm)")
     ap.add_argument("--tol", type=float, default=0.0, help="fit tolerance in mm (0 = auto)")
@@ -87,12 +90,28 @@ def add_arguments(ap):
                     help="slice a big mesh into pieces, convert each in its own process, stitch them back")
     ap.add_argument("--split-parallel", choices=["auto", "1", "2", "3", "4", "6"], default="auto",
                     help="pieces converted at the same time (1 = one at a time, for slow computers)")
+    ap.add_argument("--cone-mode", choices=["classic", "experimental"], default="classic",
+                    help="cones: classic (as before) or experimental cone recognition (countersinks and chamfers as true cones)")
+    ap.add_argument("--thread-mode", choices=["classic", "experimental"], default="classic",
+                    help="screw threads: classic (as before, slow) or experimental (the threaded stretch is kept as exact facets)")
+    ap.add_argument("--turn-mode", choices=["classic", "experimental"], default="classic",
+                    help="turned (lathe) parts: classic (as before) or experimental (the Ladder's lathe-first route)")
     ap.add_argument("--scan-mode", choices=["auto", "scan", "cad"], default="auto",
                     help="a dense mesh whose small triangles are tilted at random is a 3D scan and gets the scan rules "
                          "(light denoise, edge-keeping smoothing, a scan-aware route). scan: treat it as one anyway; "
                          "cad: never (the mesh is left as it is)")
     ap.add_argument("--clean-vents", action="store_true",
                     help="OPTIONAL: ragged vent/slot walls with sharp edges made flat within three times the tolerance")
+    ap.add_argument("--no-slabs", action="store_true",
+                    help="ladder engine: don't try the slab route (a prismatic part as extruded slabs) first")
+    ap.add_argument("--volume-guard", choices=["warn", "fallback", "off"], default="warn",
+                    help="0.11.7: compare the STEP's volume with the closed mesh's; warn (default), fall back to the "
+                         "exact faceted solid, or off")
+    ap.add_argument("--strict-outlines", action="store_true",
+                    help="0.11.7, OPTIONAL: smooth outlines (slab route, --smooth-sketch) must follow the traced loop "
+                         "both ways; a loop that rounds off a sharp corner is kept as straight segments")
+    ap.add_argument("--no-cyl-witness", action="store_true",
+                    help="don't look for round walls in cross-sections before the flat-face search")
     ap.add_argument("--texture", choices=["off", "peaks", "mean"], default="off",
                     help="OPTIONAL: cover a surface texture (stipple grip, knurl) with a smooth skin over its peaks "
                          "(peaks) or through its middle (mean) before fitting; off = leave it")
@@ -136,11 +155,11 @@ def params_from_args(a, output):
         organic_tol=(a.guess if a.guess and a.guess > 0 else 0.3), use_labels=not a.no_labels,
         save_labelled=save, route=a.route, ladder_guess=not a.no_ladder_guess,
         ladder_rough=not a.no_ladder_rough, budget_s=max(0.0, a.budget), max_fills=max(0, a.max_fills),
-        plane_rule=a.plane_rule, seam_lines=a.seam_lines, no_ceiling=bool(a.no_ceiling), gap_fill=a.gap_fill, scan_cleanup=a.scan_cleanup, scan_mode=a.scan_mode, texture=a.texture, clean_vents=bool(a.clean_vents), split=a.split, split_parallel=a.split_parallel,
+        plane_rule=a.plane_rule, seam_lines=a.seam_lines, no_ceiling=bool(a.no_ceiling), gap_fill=a.gap_fill, scan_cleanup=a.scan_cleanup, scan_mode=a.scan_mode, cone_mode=a.cone_mode, thread_mode=a.thread_mode, turn_mode=a.turn_mode, texture=a.texture, clean_vents=bool(a.clean_vents), slabs=not a.no_slabs, cyl_witness=not a.no_cyl_witness, volume_guard=a.volume_guard, strict_outlines=bool(a.strict_outlines), split=a.split, split_parallel=a.split_parallel,
         axis=a.axis, source=a.source, slice_at=a.slice_at, height=a.height, simplify=a.simplify,
         smooth_sketch=a.smooth_sketch, symmetric=a.symmetric,
         heights=",".join(repr(v) for v in (cliutil.heights_arg(a.heights) or ())),
-        max_slices=a.max_slices, sensitivity=a.sensitivity)
+        max_slices=a.max_slices, sensitivity=a.sensitivity, loft_picker=a.loft_picker)
 
 
 def check(rep):

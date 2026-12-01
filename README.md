@@ -1,4 +1,4 @@
-**WORK IN PROGRESS: MANY FEATURES MAY BE BROKEN** (version 0.11.4-wip)
+**WORK IN PROGRESS: MANY FEATURES MAY BE BROKEN** (version 0.11.9-wip)
 
 # Twoo STEP CAD Toolbox
 
@@ -29,6 +29,10 @@ command line, a FreeCAD workbench and a Fusion add-in are all built on the same 
 | **OpenSCAD → STEP** (`scad2step`) | Rebuilds an OpenSCAD model as real CAD geometry (true cylinders, spheres, swept surfaces, exact booleans). Customizer fields, preview, live link. | stable |
 | **Jetwash** (`jetwash`) | Cleans slivers, 0.0001 mm steps, thin fins, specks and tiny holes out of an existing STEP file; every removal is checked and rolled back if it would damage the part. | stable |
 | **Image → STEP** (`image2step`) | Traces a photo, scan or drawing of a flat part into CAD curves and saves a STEP: a solid of the thickness you type, or the flat shape. | **experimental** |
+
+**Add-on plug-ins** made apart from the toolbox (for example [Unslice](https://github.com/The-Dorkknight/unslice), G-code → STEP)
+install from the **Install** tab: *Install or update a plug-in (.zip)…*, pick its zip, restart the toolbox. They go
+into `plugins/` in the toolbox folder; an older copy is replaced, a newer one is kept. Don't copy them into `tostep/plugins/`.
 
 It runs in your web browser from one portable folder; nothing is installed on your system. Mac, Windows and Linux.
 
@@ -80,6 +84,7 @@ Everything stays inside the folder:
 
     Twoo-STEP-CAD-Toolbox/
       tostep/     the program (core, plug-ins, front ends)
+      plugins/    add-on plug-ins you installed (Unslice...); never touched by updates
       launch/     the start script the double-click files call
       runtime/    private Python 3.12 + libraries, one subfolder per CPU type
       Files/      one folder per project: the STL, the STEP made from it and its log, side by side
@@ -126,13 +131,14 @@ SolidCraft**, only against a stand-in that follows its documented protocol.
 | [MAINTAINING.md](MAINTAINING.md) · [docs/DECISIONS.md](docs/DECISIONS.md) · [LTS_POLICY.md](LTS_POLICY.md) | For whoever looks after it next |
 | [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) | What has and has not been tested, honestly |
 | [docs/research](docs/research) · [SOLID_EVIDENCE](docs/research/SOLID_EVIDENCE.md) | The research notes and the defensive publication of every method |
+| [TODO.md](TODO.md) · [docs/HANDOVER.md](docs/HANDOVER.md) | What is planned next, in order, and where the project stands |
 | [CHANGELOG.md](CHANGELOG.md) · [docs/history](docs/history) | What changed, including the whole STL2STEP history |
 | [docs/MIGRATING_FROM_STL2STEP.md](docs/MIGRATING_FROM_STL2STEP.md) | New names for old commands, settings and environment variables |
 
 ## Honest status
 - **Work in progress.** Expect rough edges. Version 0.11.0-wip moved the whole 0.10.2 app into a plug-in structure *without changing what the converters do*: on the test knob the new layout writes a STEP file of the same size and face count as 0.10.2, and the old test-suite ports pass. The release gate (`tools/golden.py`) is described in [benchmarks/README.md](benchmarks/README.md).
 - **Linux is the only tested platform.** The Windows and macOS start files and the FreeCAD and Fusion plug-ins have **not** been run on real Windows, macOS, FreeCAD or Fusion. Version 1.0 is gated on that: [LTS_POLICY.md](LTS_POLICY.md).
-- A plain 96-sided cylinder converted with the default Classic engine stays 98 flat strips; Standard and Quick make it 3 true faces. Known, measured and locked in the release gate so it can only get better.
+- A plain 96-sided cylinder converted with the default Classic engine used to stay 98 flat strips; since 0.11.5 the cylinder witness (round walls found from cross-sections) makes it 3 true faces, as Standard and Quick already did. A round wall that blends smoothly into a fillet is still left to the old search ([CYLINDER_WITNESS.md](docs/research/CYLINDER_WITNESS.md)).
 - The result is a solid of surfaces, not an editable feature history (no sketches / extrudes).
 
 ## Licence

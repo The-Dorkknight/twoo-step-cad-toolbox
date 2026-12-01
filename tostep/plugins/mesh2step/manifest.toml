@@ -203,10 +203,63 @@ help = "Is the mesh a 3D scan? A dense mesh (over 100,000 triangles) whose small
 advanced = true
 
 [[params]]
+name = "cone_mode"
+type = "choice"
+choices = ["ask", "classic", "experimental"]
+default = "ask"
+help = "Cones (countersinks, chamfers, tapered pins, cones): classic = as before (a countersink comes out as many flat strips, a chamfer as sphere faces); experimental = EXPERIMENTAL cone recognition (cones.py): full-ring cones found from the facets and written as true cones. ask = the web page asks when it finds one (elsewhere: classic)."
+advanced = true
+
+[[params]]
+name = "thread_mode"
+type = "choice"
+choices = ["ask", "classic", "experimental"]
+default = "ask"
+help = "Screw threads: classic = as before (every turn is fitted as tiny pieces: 45 to 80 s and hundreds of facet regions on a threaded rod); experimental = EXPERIMENTAL thread handling (threads.py): the threaded stretch is found from its helical pattern and kept as exact facets straight away (fast, no deviation), while the shank, head and flats are fitted as usual. ask = the web page asks when it finds one (elsewhere: classic)."
+advanced = true
+
+[[params]]
+name = "turn_mode"
+type = "choice"
+choices = ["ask", "classic", "experimental"]
+default = "ask"
+help = "Turned parts (a torus, a knob, a pulley, a bottle) on the Classic engine: classic = as before (a torus came out as 56 freeform patches in 29 s); experimental = EXPERIMENTAL turned-part route: when the mesh is looked at and nearly all its curved area is a surface of revolution, it goes through the Ladder engine's lathe-first route (the same torus: 9 faces in 6 s). Anything else stays on Classic. Only matters on the Classic engine; the Quick and Standard presets already route. ask = the web page asks when it finds a turned part (elsewhere: classic)."
+advanced = true
+
+[[params]]
 name = "clean_vents"
 type = "bool"
 default = false
 help = "OPTIONAL. Vents, slots and pockets whose walls a scan made ragged come out as patches of triangles. On: a second flat-face search on what is left, with three times the tolerance, takes walls with sharp edges nearly all round and makes them flat. Fillets and curved areas are never taken. The final report still measures against the original mesh."
+advanced = true
+
+[[params]]
+name = "slabs"
+type = "bool"
+default = true
+help = "0.11.5. Ladder engine (Quick, Draft, and Standard when Quad patches does not take the part): a part whose every face is flat to or square to one axis (plates, brackets, blocks with holes) is first tried as a stack of extruded slabs, holes as true cylinders. Kept only if it passes the usual deviation check; otherwise the part is converted as before. Never fires on scans or curved parts."
+advanced = true
+
+[[params]]
+name = "cyl_witness"
+type = "bool"
+default = true
+help = "0.11.5. Round walls (holes, bosses, rounded corners) found from a few cross-sections before the flat-face search, so a hole's long thin facets are fitted as one cylinder instead of many flat strips. Not on scans."
+advanced = true
+
+[[params]]
+name = "volume_guard"
+type = "choice"
+choices = ["warn", "fallback", "off"]
+default = "warn"
+help = "0.11.7. A solid can pass the geometry check and still be wrong (holding far less than the part, or turned inside out). After a conversion of a closed mesh, the STEP's volume is compared with the mesh's: it may differ by at most twice the tolerance times the surface area, plus 0.2 %. warn = say so in the log and the result (the STEP is kept); fallback = write the exact faceted solid instead (always right, but every triangle a face); off = no check. Costs one volume integral."
+advanced = true
+
+[[params]]
+name = "strict_outlines"
+type = "bool"
+default = false
+help = "0.11.7, OPTIONAL. Smooth outlines (the slab route and 'smooth sketch' in extrude) are checked against the traced outline both ways: every traced point within the tolerance of the fitted curve, and the curve within the tolerance (plus the mesh's own chord sag) of the outline. A loop that fails, usually because an arc rounded off a sharp corner (embossed text, a slot), is kept as straight segments; in the slab route a slab whose volume is off is rebuilt that way instead of the whole route being given up. Costs a few milliseconds per loop."
 advanced = true
 
 [[params]]
@@ -333,3 +386,12 @@ default = 0.02
 min = 0.0
 help = "loft: lower = more slices."
 group = "outline"
+
+[[params]]
+name = "loft_picker"
+type = "choice"
+choices = ["area", "shape"]
+default = "area"
+help = "loft (0.11.5, OPTIONAL): how the cross-sections are picked. area = as before (corners of the area curve, up to 'max slices', set by 'sensitivity'); shape = Douglas-Peucker on each section's size (square root of its area) and centre, so a straight-sided run gets just its two ends and a curved one a section wherever a straight run would miss a slice by over 0.02 mm, up to 24 sections (max slices and sensitivity are not used). Measured: closer to the mesh on every curved part tried (mean distance about 3x smaller on a knob and a vase) but with more faces; a cone needs 2 sections instead of 5."
+group = "outline"
+advanced = true

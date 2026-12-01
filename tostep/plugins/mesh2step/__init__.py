@@ -43,8 +43,12 @@ def build_params(p, scale):
         ladder_guess=bool(p["ladder_guess"]), ladder_rough=bool(p["ladder_rough"]),
         budget_s=max(0.0, float(p["budget_s"] or 0)), max_fills=max(0, int(p["max_fills"] or 0)),
         plane_rule=str(p["plane_rule"] or "classic"), seam_lines=str(p.get("seam_lines") or "auto"), save_labelled=str(p["save_labelled"] or ""),
-        gap_fill=str(p.get("gap_fill") or "plate"), scan_cleanup=str(p.get("scan_cleanup") or "auto"), scan_mode=str(p.get("scan_mode") or "auto"),
-        texture=str(p.get("texture") or "off"), clean_vents=bool(p.get("clean_vents")))
+        gap_fill=str(p.get("gap_fill") or "plate"), scan_cleanup=str(p.get("scan_cleanup") or "auto"), scan_mode=str(p.get("scan_mode") or "auto"), cone_mode=str(p.get("cone_mode") or "classic"), thread_mode=str(p.get("thread_mode") or "classic"), turn_mode=str(p.get("turn_mode") or "classic"),
+        texture=str(p.get("texture") or "off"), clean_vents=bool(p.get("clean_vents")),
+        slabs=p.get("slabs") is not False, cyl_witness=p.get("cyl_witness") is not False,
+        strict_outlines=bool(p.get("strict_outlines")),
+        volume_guard=str(p.get("volume_guard") or "warn") if str(p.get("volume_guard") or "warn") in
+        ("warn", "fallback", "off") else "warn")
 
 
 def heights(text):
@@ -64,6 +68,7 @@ def profile_params(p, scale):
         mode=p["mode"], source=p["source"], axis=p["axis"], slice_at=p["slice_at"],
         simplify=float(p["simplify"] or 0), height=float(p["height"] or 0),
         max_slices=int(p["max_slices"] or 15), sensitivity=float(p["sensitivity"] or 0.02), scale=scale,
+        picker=str(p.get("loft_picker") or "area"), strict=bool(p.get("strict_outlines")),
         smooth=bool(p["smooth_sketch"]), symmetric=bool(p["symmetric"]), heights=heights(p["heights"]))
 
 

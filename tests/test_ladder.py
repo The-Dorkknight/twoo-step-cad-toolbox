@@ -134,8 +134,16 @@ class Convert(unittest.TestCase):
         src = os.path.join(self.d.name, "in.stl"); out = os.path.join(self.d.name, "out.step")
         mesh.export(src)
         log = []
+        kw.setdefault("slabs", False)       # these tests check the routes behind the 0.11.5 slab route
         rep = engines.convert(src, out, dict(core.Params().__dict__, **kw), "ladder", log=log.append)
         return rep, "\n".join(log)
+
+    def test_slab_route_takes_a_prismatic_part_first(self):
+        rep, log = self.run_one(bracket(), slabs=True)
+        self.assertIn("Slab route:", log)
+        self.assertTrue(rep.is_solid and rep.is_valid)
+        self.assertEqual(rep.n_nurbs, 0)
+        self.assertLess(rep.max_dev, 0.05)
 
     def test_prismatic_part_is_exact_and_quick(self):
         rep, log = self.run_one(bracket())

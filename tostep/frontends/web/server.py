@@ -800,6 +800,42 @@ def _core_routes(r):
         if not f:
             return {"likely": False}
         try:
+            r = _scancheck(f)
+        except Exception:  # noqa
+            r = {"likely": False}
+        if req.body.get("cones"):
+            # (0.11.8) cones (countersinks, chamfers): the page asks classic or EXPERIMENTAL cone recognition
+            try:
+                import trimesh
+                from tostep.plugins.mesh2step import cones
+                if os.path.getsize(f["path"]) <= 80_000_000:
+                    m = trimesh.load(f["path"], force="mesh", process=True)
+                    r["cones"] = cones.detect(m)
+            except Exception:  # noqa  (a question is an extra)
+                pass
+        if req.body.get("turned"):
+            try:
+                import trimesh
+                from tostep.plugins.mesh2step import ladder
+                if os.path.getsize(f["path"]) <= 80_000_000:
+                    ok, why = ladder.looks_turned(trimesh.load(f["path"], force="mesh", process=True))
+                    if ok:
+                        r["turned"] = why
+            except Exception:  # noqa  (a question is an extra)
+                pass
+        if req.body.get("threads"):
+            try:
+                import trimesh
+                from tostep.plugins.mesh2step import threads
+                if os.path.getsize(f["path"]) <= 80_000_000:
+                    m = trimesh.load(f["path"], force="mesh", process=True)
+                    r["threads"] = threads.detect(m)
+            except Exception:  # noqa  (a question is an extra)
+                pass
+        return r
+
+    def _scancheck(f):
+        try:
             if os.path.getsize(f["path"]) < 4_000_000:
                 return {"likely": False}
             import trimesh
@@ -880,6 +916,40 @@ def _core_routes(r):
         except Exception as e:  # noqa
             return {"lines": [f"Failed: {e}"]}
 
+    # ---- (0.11.6) add-on plug-ins: list them, and install or update one from its .zip (raw body)
+    def r_plugins(app, req):
+        from tostep.core import addons
+        plugins, errors = addons.installed()
+        return {"plugins": plugins, "errors": errors, "folder": __import__("tostep.core.registry",
+                fromlist=["addon_dir"]).addon_dir()}
+
+    def r_plugin_install(app, req):
+        from tostep.core import addons
+        name = _safe_name(req.arg("name", "plugin.zip"))
+        if not name.lower().endswith(".zip"):
+            return {"lines": ["Not installed: pick the plug-in's .zip file."], "ok": False}
+        if req.length > 200 * 1024 * 1024:
+            return {"lines": ["Not installed: the zip is over 200 MB."], "ok": False}
+        tmp = os.path.join(app.work, "addon-" + secrets.token_hex(6) + "_" + name)
+        left = req.length
+        try:
+            with open(tmp, "wb") as f:
+                while left > 0:
+                    chunk = req.read(min(1 << 20, left))
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    left -= len(chunk)
+            res = addons.install(tmp, force=req.arg("force", "") == "1")
+            return {"lines": res.lines, "ok": res.ok, "id": res.id, "version": res.version, "restart": res.restart}
+        except Exception as e:  # noqa
+            return {"lines": [f"Not installed: {e}"], "ok": False}
+        finally:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
     def r_open_output(app, req):
         app.reveal(app.out)
         return {"ok": True}
@@ -927,6 +997,18 @@ def _core_routes(r):
             return {"error": str(e)}, 400
         return {"ok": True, "component": rep.get("component_name", stem)}
 
+    def r_restart(app, req):
+        """(0.11.6) Start the toolbox again in place (same address), so a newly installed plug-in gets its tab."""
+        if os.name == "nt":
+            return {"ok": False, "error": "On Windows, close the toolbox's black window and start it again."}
+        busy = [j for j in app.jobs.values() if j.get("state") in ("queued", "scheduled", "running")]
+        if busy:
+            return {"ok": False, "error": "A job is still running: restart when it has finished (or cancel it)."}
+        app.restart = True
+        app.shutdown_hooks()
+        req.quit = True
+        return {"ok": True}
+
     def r_quit(app, req):
         app.shutdown_hooks()
         req.quit = True
@@ -950,8 +1032,11 @@ def _core_routes(r):
     r.post("/api/cancel", lambda app, req: {"ok": app.cancel(req.body.get("job", ""))})
     r.post("re:/api/reveal/([0-9a-f]+)", r_reveal)
     r.post("/api/integrate", r_integrate)
+    r.get("/api/plugins", r_plugins)
+    r.post("/api/plugin_install", r_plugin_install)
     r.post("/api/open-output", r_open_output)
     r.post("/api/quit", r_quit)
+    r.post("/api/restart", r_restart)
     r.get("/api/solidcraft/status", r_sc_status)
     r.post("/api/solidcraft/fetch", r_sc_fetch)
     r.post("re:/api/solidcraft/send/([0-9a-f]+)", r_sc_send)
@@ -1133,6 +1218,9 @@ def build_page(reg=None) -> bytes:
 def serve(port=0, open_browser=True, work_dir=None, out_dir=None, open_path=""):
     work_dir = work_dir or os.environ.get("TOSTEP_WORK") or os.path.join(ROOT, "runtime", "work")
     out_dir = out_dir or os.environ.get("TOSTEP_OUTPUT") or os.path.join(ROOT, "Files")
+    restarted = os.environ.pop("TOSTEP_RESTART_PORT", "")
+    if restarted:                          # (0.11.6) started again by /api/restart: same address, no new browser tab
+        port, open_browser = int(restarted), False
     _lower_priority()
     from tostep.core import tidy           # (0.11.4) an old plug-in left behind by copying a new version over must not load
     tidy.at_startup(ROOT, print)
@@ -1161,7 +1249,14 @@ def serve(port=0, open_browser=True, work_dir=None, out_dir=None, open_path=""):
     except KeyboardInterrupt:
         pass
     finally:
-        app.shutdown_hooks()
+        if not getattr(app, "restart", False):
+            app.shutdown_hooks()
         httpd.server_close()
         shutil.rmtree(work_dir, ignore_errors=True)
+        if getattr(app, "restart", False):
+            print(f"{BRAND} is starting again (to load new plug-ins)...")
+            sys.stdout.flush()
+            os.environ["TOSTEP_RESTART_PORT"] = str(httpd.server_address[1])
+            argv = list(getattr(sys, "orig_argv", None) or [sys.executable] + sys.argv)
+            os.execv(sys.executable, [sys.executable] + argv[1:])
         print(f"{BRAND} stopped.")

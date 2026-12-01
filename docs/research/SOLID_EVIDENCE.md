@@ -3,8 +3,8 @@
 ### A defensive publication of how EVERYTHING to solid (formerly STL2STEP) turns triangle meshes into CAD solids, with all the free research behind it
 
 **Matthew Armstrong** ([github.com/The-Dorkknight](https://github.com/The-Dorkknight)) · United Kingdom<br>
-First published 23 October 2026 · describes EVERYTHING to solid **0.10.2-wip** (D1–D15) and its successor Twoo STEP CAD Toolbox **0.11.1-wip** (D16–D19), **0.11.2-wip** (D20–D25) and **0.11.3-wip** (D26–D28) and **0.11.4-wip** (D29–D36)<br>
-Repositories: <https://github.com/The-Dorkknight/twoo-step-cad-toolbox> (current) and <https://github.com/The-Dorkknight/stl2step> (frozen) · document version 1.18 (25 November 2026: D36, a skin over a surface texture's peaks, and ragged vent walls made flat, both optional) · version 1.17 (24 November 2026, night: D35 extended, a hard stop for a step that never ends, and healing a sliver face lost in the file) · version 1.16 (24 November 2026, evening: D35, a mesher that never stops, and clean-up after a stopped job) · version 1.15 (24 November 2026, afternoon: D34, lofting stretches of a scan, a bench) · version 1.14 (24 November 2026, afternoon: cavities in the OpenSCAD converter) · version 1.13 (24 November 2026, midday: sealed cavities, and seam lines on CAD meshes) · version 1.12 (24 November 2026, morning: seam lines, and the failed swept face that left the S99 grip as triangles) · version 1.11 (24 November 2026: the area rule that threw away small faces; a facet-patch post-process, crease-weighted cuts and 3 pieces measured and not kept) · version 1.10 (20 November 2026, evening: D32 corrected after its first real run, on S99, which would not sew back together; D33 added, files left over from an older version) · version 1.9 (20 November 2026: D32 added, slicing a big mesh into pieces, converting them side by side, sewing them back, and a bench for it) · version 1.8 (20 November 2026: D31 added, the real S99 scan at last: its result was good and the report and picture of it were wrong, faces OpenCASCADE would not draw) · version 1.7 (19 November 2026: D29–D30 added, edge-keeping smoothing of scans with real edges pinned, the scan test by the tilt of neighbouring triangles, the question before a scan is converted, and what the benchmarks found) · version 1.6 (19 November 2026: D26–D28 added, why a closed scan was still slow, the progress line that survives a locked interpreter, where the time went and a failed experiment; one figure) · version 1.5 (18 November 2026: D20–D25 added, 3D scans, the SolidCraft link and two ideas; four figures; section 0's running joke retired) · version 1.4 (11 November 2026: a measured correction under D16, Intel graphics; the cat-like test mesh's size corrected in D18 and section 6: 64,950 triangles, not 82,000) · version 1.3 (2 November 2026, evening: D18 and D19 added, Figure 3 redrawn with today's status, sections 6 and 7 updated) · version 1.2 (2 November 2026: figures and screenshots added; D16 and D17 added; sections 4, 5, 6 and 7 updated) · D1–D15 are unchanged from 24 October 2026
+First published 23 October 2026 · describes EVERYTHING to solid **0.10.2-wip** (D1–D15) and its successor Twoo STEP CAD Toolbox **0.11.1-wip** (D16–D19), **0.11.2-wip** (D20–D25) and **0.11.3-wip** (D26–D28) and **0.11.4-wip** (D29–D36) and **0.11.5-wip** (D37–D40) and **0.11.6-wip** (D41) and **0.11.7-wip** (D42)<br>
+Repositories: <https://github.com/The-Dorkknight/twoo-step-cad-toolbox> (current) and <https://github.com/The-Dorkknight/stl2step> (frozen) · document version 1.25 (1 December 2026, night: D44, an experimental set of three opt-ins: tilted cones, thread handling, a turned-part route; Classic fixes) · version 1.24 (1 December 2026, evening: no new method; four blindspot meshes measured: a thread, a shelled housing, a tilted countersink, a gear) · version 1.23 (1 December 2026, later: D43, cone recognition from facet bands, asked about before a conversion; one figure) · version 1.22 (1 December 2026: D42, a volume guard with a tolerance-derived band and a strict two-way outline check with per-chord sag) · version 1.21 (30 November 2026: D41, add-on plug-ins installed and updated from a zip, a hand-dropped add-on rescued from the tidy-up, and a 3MF reader with no lxml) · version 1.20 (29 November 2026, later: D37–D40, the Unslice lessons built: alive lines before silent steps and reductions that stay closed, prismatic parts as slabs, cylinders found from sections, a Douglas-Peucker loft picker; one figure) · version 1.19 (29 November 2026: no new method; the lessons from building Unslice, the G-code to STL and STEP plug-in, recorded as research and turned into the project's to-do list) · version 1.18 (25 November 2026: D36, a skin over a surface texture's peaks, and ragged vent walls made flat, both optional) · version 1.17 (24 November 2026, night: D35 extended, a hard stop for a step that never ends, and healing a sliver face lost in the file) · version 1.16 (24 November 2026, evening: D35, a mesher that never stops, and clean-up after a stopped job) · version 1.15 (24 November 2026, afternoon: D34, lofting stretches of a scan, a bench) · version 1.14 (24 November 2026, afternoon: cavities in the OpenSCAD converter) · version 1.13 (24 November 2026, midday: sealed cavities, and seam lines on CAD meshes) · version 1.12 (24 November 2026, morning: seam lines, and the failed swept face that left the S99 grip as triangles) · version 1.11 (24 November 2026: the area rule that threw away small faces; a facet-patch post-process, crease-weighted cuts and 3 pieces measured and not kept) · version 1.10 (20 November 2026, evening: D32 corrected after its first real run, on S99, which would not sew back together; D33 added, files left over from an older version) · version 1.9 (20 November 2026: D32 added, slicing a big mesh into pieces, converting them side by side, sewing them back, and a bench for it) · version 1.8 (20 November 2026: D31 added, the real S99 scan at last: its result was good and the report and picture of it were wrong, faces OpenCASCADE would not draw) · version 1.7 (19 November 2026: D29–D30 added, edge-keeping smoothing of scans with real edges pinned, the scan test by the tilt of neighbouring triangles, the question before a scan is converted, and what the benchmarks found) · version 1.6 (19 November 2026: D26–D28 added, why a closed scan was still slow, the progress line that survives a locked interpreter, where the time went and a failed experiment; one figure) · version 1.5 (18 November 2026: D20–D25 added, 3D scans, the SolidCraft link and two ideas; four figures; section 0's running joke retired) · version 1.4 (11 November 2026: a measured correction under D16, Intel graphics; the cat-like test mesh's size corrected in D18 and section 6: 64,950 triangles, not 82,000) · version 1.3 (2 November 2026, evening: D18 and D19 added, Figure 3 redrawn with today's status, sections 6 and 7 updated) · version 1.2 (2 November 2026: figures and screenshots added; D16 and D17 added; sections 4, 5, 6 and 7 updated) · D1–D15 are unchanged from 24 October 2026
 
 *Written with AI assistance (Claude, from Anthropic). Every number in it was measured by the project's own code
 on a 2-core Linux test machine unless it says otherwise. Not legal advice.*
@@ -17,7 +17,7 @@ EVERYTHING to solid is a free (non-commercial), offline program that turns an ST
 triangles, into a STEP solid, which is the kind of file a CAD program can edit: true planes, cylinders, spheres,
 surfaces of revolution and smooth NURBS patches, closed into one watertight body. This paper puts every method the
 program uses, with its parameters and its variants, into the public record, so that nobody can later patent them
-and stop people using them. It covers thirty-two disclosures. The largest are:
+and stop people using them. It covers forty disclosures. The largest are:
 
 - a **quad-patch engine for organic shapes**: lay the mesh out as quads, turn every quad edge into a curve on the
   mesh, fill every quad with a Coons patch, then fit the insides of all patches to the mesh at once in one
@@ -50,6 +50,16 @@ and stop people using them. It covers thirty-two disclosures. The largest are:
   mean, the report said 0.33 mm.
 - (version 1.7) **edge-keeping smoothing** of scans with real edges pinned, and a **scan test by the tilt of
   neighbouring triangles** (D29); **asking whether it is a scan**, and giving an organic scan back what it had (D30).
+- (version 1.20) **a prismatic part as a stack of extruded slabs** (D38) and **cylinders found from cross-sections** before the
+  flat-face search (D39): a block with a hole went from 58 faces to 7; reductions that stay closed and a line before every
+  silent step (D37); a Douglas-Peucker loft section picker (D40).
+- (version 1.23) **cones recognised from bands of facets** (same angle to an axis, radius linear in height, full ring,
+  sharp ends) and written as true cones: a countersunk plate went from 103 faces to 8 (D43).
+- (version 1.22) a **volume band derived from the tolerance** with an inside-out check and a faceted fallback, and a
+  **two-way outline check with per-chord sag** that keeps corners sharp (D42).
+- (version 1.21) **add-on plug-ins installed or updated from a zip** by version, with a swap that puts the old copy back if it
+  fails, and an add-on dropped into the code folder **moved to the add-on folder instead of tidied away**; a **3MF reader on the
+  standard library** that follows components across model files (D41).
 
 It also gathers, in one place, the findings of the project's free research reports (literature, measurements, and
 ideas that turned out to be bad), which are published in full in the same folder.
@@ -1405,7 +1415,169 @@ with any opening or closing; the skin made before or inside the fitting, per are
 second, looser search for flat or round walls limited to sharp-bounded regions, by distance, angle or both, at any multiple of
 the tolerance.
 
+### D37. Alive lines before silent steps, a reduction that stays closed, and "closed" as an STL reader sees it (0.11.5; paper version 1.20, 29 November 2026)
+
+**Problem.** Mesh reduction (pyfqmr) and OpenCASCADE's sewing, face merging and fuse say nothing until they end, so on a slow
+computer "slow" looks like "crashed". After a reduction, the rebuild merged vertices on a rounded grid and could open a closed
+mesh; Guesstimate stopped at the first reduction that opened, so one test part was not reduced at all. A mesh closed in memory
+could pinch once written as an STL (float32 positions).
+
+**Method.** One log line before each such step when it is expected to last 3 s or more, with an estimate from measured rates
+(pyfqmr ~400,000 triangles/s; unify ~25,000 faces/s; sewing super-linear) and five times that for an old laptop. After
+reduction: drop degenerate faces, drop *both* copies of a doubled face, join only vertices float32 makes one spot, closed check
+in NumPy (every edge used twice, once each way). The same check after a float32 join decides "closed as an STL". A NumPy loader
+and dropped caches on short-memory computers. Six noisy reductions: 6 of 6 closed (3 of 6 before); a T-part 252,996 →
+15,810 triangles (was not reduced); a 2.6 M-triangle scan's preparation 4,053 → 2,972 MB. BATCH_A.md.
+
+**Variants disclosed.** A pre-announcement of any silent native call with an estimate from a measured rate model, at any
+threshold or multiplier, per call or per stage; a post-reduction rebuild that removes doubled faces in pairs and joins vertices
+at the precision of the target file format; a closed check performed at the target format's precision before writing.
+
+### D38. A prismatic part as a stack of extruded slabs (0.11.5; paper version 1.20, 29 November 2026)
+
+**Problem.** A plate or bracket from CAD is exactly a few extrusions, but a surface fitter sees thin facets and makes strips and
+NURBS of its holes.
+
+**Method.** If every facet is flat to one axis or square to it (99.95 % of the area), section the mesh half-way between each
+pair of distinct vertex levels, group equal neighbouring sections, draw each as lines and arcs with circles for round holes
+(holes oriented from the face's infinite point), extrude, check each slab's volume, fuse, merge same-surface faces, and keep the
+result only if it passes the two-way deviation check; otherwise fall through unchanged. Block with a 64-segment hole 58 faces →
+7; a 64-segment cylinder 130 → 3. SLAB_ROUTE.md.
+
+**Variants disclosed.** Any axis choice (fixed order, most flat area, every axis); sections at mid-levels, at levels, or
+sampled; grouping by area, symmetric difference or outline match; extrude, loft or revolve per slab; fuse, sew or build as one
+shell; any acceptance test.
+
+### D39. Cylinders witnessed by cross-sections before the flat-face search (0.11.5; paper version 1.20, 29 November 2026)
+
+**Problem.** The long thin facets of a CAD hole each pass a flat test, so Classic made a 64-segment hole into 39 strips and 19
+NURBS patches.
+
+![A block with a hole, cut open: before, the hole wall as many coloured strips; after, one cylinder. Below: face counts, and the loft pickers](images/witness-and-loft.jpg)
+
+*Figure 32. Top: the same block with a hole, cut in half, before (58 faces, the wall in strips) and with the witness (7 faces, the wall one cylinder). Bottom left: faces with the witness off and on (log scale; the knob is deliberately unchanged). Bottom right: the loft pickers of D40, mean distance from the mesh, the number of sections on each bar.*
+
+**Method.** Three sections per axis (25, 50, 75 %); in each loop, a whole circle or a curved run of 60° or more; the facets
+square to the axis, on that cylinder within the tolerance and facing along its radius are kept out of the flat search and
+grouped as their own region for the cylinder fitter. Four checks reject lookalikes, each found by a failure: the band must be
+taller than 4·√(r·tol) (a sphere's band cannot be), at least 3 facet-widths tall, cover at least 45° of the circle, and end at
+sharp edges (a wall blending into a round made the knob 69 → 1,021 faces). Block with hole 58 → 7, box with fillets 52 → 10,
+sphere and knob unchanged. CYLINDER_WITNESS.md.
+
+**Variants disclosed.** Any number or placement of sections; circles or arcs found by fitting, by curvature, by segment runs;
+other surfaces of revolution or cones witnessed the same way (a section of a cone is a circle whose radius changes linearly);
+claiming by distance, normal, or both; any of the four checks alone or together, at any threshold.
+
+### D40. Loft sections picked by Douglas-Peucker on size and centre (0.11.5, optional; paper version 1.20, 29 November 2026)
+
+**Method.** Sample 200 sections; describe each by √area and the centre of its area, all in mm; Douglas-Peucker against height,
+greediest split first, until every sample lies within 0.02 mm of the straight run between its neighbouring picks or 24 picks are
+made. A cone needs 2 sections (5 before); knob mean distance 0.166 → 0.048 mm and vase 0.211 → 0.071 mm, with more faces (knob
+9 → 25), so it is an option. LOFT_PICKER.md.
+
+**Variants disclosed.** Any shape descriptor per section (area, √area, perimeter, centre, moments, outline distance); any
+simplification (Douglas-Peucker, Visvalingam, curvature peaks, optimal dynamic programming), any tolerance or cap; per stretch
+or per part.
+
 ---
+
+### D41. Add-ons installed by version from a zip, rescued from the tidy-up, and 3MF without lxml (0.11.6; paper version 1.21, 30 November 2026)
+
+**What happened.** A user's .3mf failed with "No module named 'lxml'" (trimesh reads 3MF through lxml, which the portable
+runtime never had), and Unslice, copied into the toolbox's own plug-in folder, got no tab and then disappeared: it was
+imported under the wrong name, and D33's start-up tidy-up rightly saw unknown files in the code and moved them aside.
+
+**Method.** (1) An add-on folder beside the code, scanned like the built-ins and never listed or tidied. (2) An installer
+that finds the one `manifest.toml` in a zip (a whole repository zip is fine), refuses zip-slip paths, oversize archives and
+built-in ids, compares `x.y.z` with a release above its own `-wip`, replaces older or equal, refuses older unless forced, and
+swaps whole folders (new copy staged, old copies moved aside, put back on failure). (3) The tidy-up moves a hand-dropped add-on
+(entry not inside the app's package) to the add-on folder instead of the leftovers folder. (4) A 3MF reader on `zipfile` and
+`xml.etree` that follows `p:path` components into other model files and applies every 3×4 transform; it replaces trimesh's
+loader only when lxml is missing. Measured on the real Unslice zip and a Bambu-style project (24 faces, 800 mm³, right
+place on the plate). ADDONS.md.
+
+**Variants disclosed.** Any rule for "this folder is an add-on" (entry package, a flag, a signature); any version order
+(semver, dates, build numbers); rescue into any user folder; installing from a URL or a catalogue instead of a file; any
+fallback reader that swaps in for a missing parser at run time.
+
+---
+
+### D42. A volume band from the tolerance, and an outline check with per-chord sag (0.11.7; paper version 1.22, 1 December 2026)
+
+**Problem.** A solid can pass the kernel's geometry check and still be wrong: far less volume than the part, or inside
+out. And a smooth outline fitted piece by piece can round off a sharp corner, because an arc's own check allows a
+chord's middle 5 % of the radius.
+
+**Method.** (1) Compare the result's *signed* volume with the closed mesh's, allowing 2 × tolerance × surface area +
+0.2 %. If every STEP point is within the tolerance of the mesh, the volumes can differ by at most about tol × area.
+On failure, warn, or write the always-correct faceted solid. (2) Check the finished outline wire against the
+traced loop:
+- traced points within tol;
+- each traced chord's middle within tol + L·θ/8, θ being the turn at the chord's gentler end, with a turn over 30°
+  counted as a corner and given no sag;
+- wire samples within tol + the loop's largest chord sag.
+
+A loop that fails is kept as straight segments; in a slab stack, only that slab is rebuilt. Measured: guard cost
+7–42 ms; 101 synthetic loops: true circles kept (even a 24-gon whose chords sag more than the tolerance), 7 kinked
+letter shapes rejected. The guard found a real fault on its first run: a cone made 1.93 % light. VOLUME_GUARD.md.
+
+**Variants disclosed.** Any band built from tolerance × area (or × perimeter in 2D), with or without a fixed share;
+signed-volume or orientation checks; any fallback on failure (faceted solid, checkpoint, coarser route); sag from
+turning angle, from a local circle fit or from neighbouring chords; any corner threshold; checking the finished
+curve against its data instead of each fitted piece.
+
+### D43. Cones recognised from bands of facets, asked about before a conversion (0.11.8, experimental; paper version 1.23, 1 December 2026)
+
+**Problem.** Classic had no cone primitive, and the lathe finder could not see a cone on a coarse CAD mesh: its profile
+came from mesh corners (2–3 heights on a cone), its axis estimate degenerated on one band of triangles, and its meridian
+cut found nothing on a frustum. A countersink came out as 96 flat strips, a chamfer as sphere faces, a cone 1.9 % light.
+
+**Method.** Along each main axis, group facets that are neither walls nor flats into connected bands whose normals make
+the same angle with the axis. Intersect the normals seen from along the axis (least squares) for the axis line. The band
+is a cone when every corner's radius is one straight line in its height, within the tolerance, going all the way round,
+and the band ends at sharp edges. The facets are claimed before the flat search and built by the existing lathe-shape
+builder, which writes an exact conical surface. Before a conversion the page runs the same test quickly and asks
+"classic or experimental?", as it already does for 3D scans.
+
+![D43: faces per part, Classic against experimental cone recognition](images/d43-cones.png)
+
+**Measured.** Countersunk plate 103 → 8 faces, frustum 98 → 3, chamfered cylinder 7 → 5 with true cones, a cone to its
+tip from 12× to 1.1× the tolerance and through the volume check; 0.01–0.04 s. A first version that accepted 60° bands
+split faces on a real overhang test print (227 → 239); full rings only since. CONE_RECOGNITION.md.
+
+**Variants disclosed.** Bands grouped by any normal-angle tolerance; the axis from normal lines, from section circles
+or from a cone fit to corners; any minimum ring coverage; any test for smooth ends; recognising the cone in a quick
+pre-pass to ask the user, or silently; tilted axes found from the normal-angle histogram; partial rings accepted where
+they replace more faces than they split.
+
+---
+
+
+### D44. The experimental set: tilted cones, thread handling and a turned-part route, each an opt-in with Classic as the fallback (0.11.9; paper version 1.25, 1 December 2026)
+
+**Rule.** Fixes that cannot make a result worse go straight into Classic; anything not yet battle-tested is a setting the page
+asks about, as it does for scans and cones, and Classic is what runs when the answer is "classic".
+
+**Into Classic.** An arc is accepted for a boundary only if it stays within 1.5× the tolerance of the polyline, and the cylinder
+witness claims full rings only: a rounded plate with a hole went from facets to 11 faces. The volume check (warn only) now
+runs in Quad patches and v2, and the "worst point is N× the tolerance" note starts at 5× (it caught the thread).
+
+**Tilted cones.** Facet groups joined at gentle edges are tested for normals that all make one angle with one axis: the
+axis is the direction of least variance of the normals. Then the same radius-is-linear-in-height and full-ring tests as
+D43. A 90° countersink on an axis 30° off z: 13 faces (5 NURBS) → 9 faces (true cone). No false cone on a torus, sphere,
+knob, gear, rod, housing, overhang or plate.
+
+**Threads.** The part is cut across its axis at 160 heights. The first harmonic of the radius against the angle (about a
+fixed centre: re-centring would erase the bump) has a phase that is a straight line in height when a helix is present; its
+slope is the pitch. The rod: found, pitch 4.16 mm against 4.0 true, 7 turns, 0.2 s; nothing found on the nine other test parts.
+With the experimental setting the threaded stretch is kept as exact facets without fitting: 38 s, closed valid solid, volume
++0.014 %, and the 5.2× worst point stayed. Classic on the same rod in the same session took 1,070 s (other jobs running, so rough) and made 1,305 faces. No helical surface is built.
+
+**Turned parts.** On the Classic engine a mesh the Ladder would route as a lathe part (nearly all curved area a surface of
+revolution) is handed to the Ladder's lathe-first route: torus 56 NURBS in 30 s (max dev 0.049 mm) → 9 faces in 7 s (0.015 mm).
+
+**Limits.** Synthetic parts only apart from the earlier real test print; one thread (single-start, centred); no helical
+surface; profile cut-points not built. Details: [EXPERIMENTAL_SET.md](EXPERIMENTAL_SET.md).
 
 ## 4. The free research, in one place
 
@@ -1453,6 +1625,18 @@ findings, including the ideas that turned out to be bad, because bad ideas are p
   drop-in plug-in system, and the Image → STEP tab's tracing and calibration sheet.
 - **[GHOST_CAT.md](GHOST_CAT.md)**: the first real-world field report (section 5).
 - **[../guide/gpu.md](../guide/gpu.md)** and **[../guide/performance.md](../guide/performance.md)** (v1.2): what the graphics card does and does not speed up, the card-by-card support table with its sources, the profiles, and why a card cannot make a whole job many times faster (D16, D17).
+- **[BATCH_A.md](BATCH_A.md)**, **[SLAB_ROUTE.md](SLAB_ROUTE.md)**, **[CYLINDER_WITNESS.md](CYLINDER_WITNESS.md)**,
+  **[LOFT_PICKER.md](LOFT_PICKER.md)** (v1.20): D37–D40 built from the Unslice lessons, every measurement and every
+  failure on the way (a witnessed sphere, the knob at 1,021 faces).
+- **[EXPERIMENTAL_SET.md](EXPERIMENTAL_SET.md)** (v1.25): D44.
+- **[CONE_RECOGNITION.md](CONE_RECOGNITION.md)** (v1.23): D43; and **[OUTSTANDING_FIXES.md](OUTSTANDING_FIXES.md)**, the ranked fix list behind it.
+- **[VOLUME_GUARD.md](VOLUME_GUARD.md)** (v1.22): D42, what was already there, the two checks, the cone they found.
+- **[ADDONS.md](ADDONS.md)** (v1.21): D41, the report, the causes, how install/update decides, what was measured.
+- **[LESSONS_FROM_UNSLICE.md](LESSONS_FROM_UNSLICE.md)** (v1.19): what building Unslice taught about STL → STEP: a mesh
+  reduction that stays closed (6 of 6 noisy reductions against 3 of 6), the slab route for prismatic parts with holes as
+  inner loops (a block with a hole: 7 faces against 87), a Douglas-Peucker section picker, memory, and a cylinder found
+  from sections. Synthetic meshes only; built into the toolbox in v1.20 (D37–D40).
+- **[TEXTURE_AND_VENTS.md](TEXTURE_AND_VENTS.md)** (v1.18): the texture skin and the clean-vents pass, their benches.
 - **[SLICE_STITCH.md](SLICE_STITCH.md)** (v1.9): how a big mesh is sliced, converted in pieces and stitched, the bench bar, and its results.
 - **[SCAN_EDGES.md](SCAN_EDGES.md)** (v1.7): the smoothing's numbers, the scan test's table, the dialog, and what the box and ghost
   benchmarks found (a crash, five extra faces, an organic scan that got slower).
@@ -1536,6 +1720,17 @@ Twoo STEP CAD Toolbox is the same maths as EVERYTHING to solid 0.10.2-wip in a n
   exact faces on the sharp or turned regions, joined along shared curves (first measured in version 1.3, D19); a hard time ceiling by killable child
   processes; per-island slab lofts for turned parts with no findable axis.
 - The plug-ins for FreeCAD and Fusion were tested against stand-ins, not in the real programs.
+- (v1.25) **D44:** synthetic parts; thread detection tested on one rod (single-start, centred), the thread is kept as facets, not a helical surface; Classic's thread time (1,070 s) was measured beside other jobs and differs from earlier 45–80 s runs for an unexplained reason; profile cut-points not built.
+- (v1.24) **Blindspots (BLINDSPOTS.md):** four synthetic parts, three timed runs each, no converter change. A threaded rod takes
+  45–80 s and ends as 640 facet regions on every engine; Classic leaves 6 faces of a shelled housing as facets; tilted
+  cones are not recognised. All are on the to-do list, none fixed.
+- (v1.23) **D43:** synthetic CAD-style parts and one real test print only; x, y, z axes and full rings only; a cone to
+  its tip is a revolved straight line, not a conical surface; Linux only.
+- (v1.22) **D42:** the outline check was tried on synthetic loops only; the cone fault it found is fixed only by the experimental D43; the
+  experimental Quad and v2 engines don't run the guard.
+- (v1.21) **D41:** Linux only; why Unslice's own launcher gave no tab on the user's laptop was not reproduced; the 3MF
+  fallback reads geometry only (no colours, plates or slicer settings).
+- (v1.20) **D37–D40:** synthetic CAD-style parts and the golden set on a 2-core machine; **S99 was not run with them, no real exported CAD STL was tried**, and the fuse time estimate is a guess. The witness skips any wall that blends into a round (it cannot join them yet). The loft picker hits its 24-section cap on the knob and the vase, where the 0.02 mm promise does not hold.
 - (v1.18) **Texture skin and clean vents (D36):** the texture skin is measured on one synthetic grip only. No real part with a texture deeper than half its tolerance has been tried (S99's is too shallow, so nothing ran). Clean vents is measured on a synthetic pocket and on S99, where 2 walls qualified and the face-count change is within run-to-run variation. The window size (1.5 mm) is fixed.
 - (v1.2) **Graphics card:** timed on one real card only, an Apple M5 (about 2× on the whole job, by the author's report, preset not recorded). The 0.11.2 round-trip change has been timed on no real card. The Nvidia route (including the GTX 10-series build), and AMD and Intel graphics, have never been run on a real card, and AMD and Intel are not supported. The limit of any card is the share of the run that is scoring, which has not been measured for the cat.
 - (v1.2) **Triangle ceiling:** measured on one synthetic body on a 2-core Linux machine, four sizes, one engine. The value 30,000 is a first guess, and the cost in face count is real (25 faces became 252 at 20,000 triangles on that body). Not tried on the 7th-generation i3 it is meant for, or on any real model.
@@ -1574,7 +1769,7 @@ Twoo STEP CAD Toolbox is the same maths as EVERYTHING to solid 0.10.2-wip in a n
 ## 7. How to cite this
 
 Armstrong, M. (2026). *SOLID evidence: a defensive publication of how EVERYTHING to solid turns triangle meshes into
-CAD solids, with all the free research behind it.* Version 1.9, 20 November 2026 (first published as version 1.0, 23 October 2026; D1–D15 unchanged since version 1.1, 24 October 2026).
+CAD solids, with all the free research behind it.* Version 1.20, 29 November 2026 (first published as version 1.0, 23 October 2026; D1–D15 unchanged since version 1.1, 24 October 2026).
 <https://github.com/The-Dorkknight/twoo-step-cad-toolbox/blob/main/docs/research/SOLID_EVIDENCE.md>
 (The first version was published at <https://github.com/The-Dorkknight/stl2step/blob/main/docs/research/SOLID_EVIDENCE.md>, now frozen.)
 

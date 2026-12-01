@@ -83,6 +83,19 @@ def convert(src, dst, kw, engine="classic", log=None, progress=None):
             kw = dict(kw, max_fills=int(os.environ["TOSTEP_MAX_FILLS"]))
     except ValueError:
         pass
+    if engine == "classic" and kw.get("turn_mode") == "experimental":
+        # (0.11.9) EXPERIMENTAL turned-part route: a mesh the Ladder routes as a lathe part (a torus, a knob, a pulley)
+        # goes through the Ladder engine's lathe-first path; anything else stays on Classic
+        try:
+            import trimesh
+            from tostep.plugins.mesh2step import ladder as _ld
+            ok, why = _ld.looks_turned(trimesh.load(src, force="mesh", process=True))
+        except Exception:  # noqa
+            ok, why = False, ""
+        if ok:
+            log(f"Turned part ({why}): using the lathe-first route (EXPERIMENTAL turned-part setting)")
+            return convert(src, dst, kw, "ladder", log=log, progress=progress)
+        log("Turned-part setting: this is not a turned part — converting with Classic")
     if engine == "auto":
         # the Standard preset since 0.10.2: the part's shape picks the engine. Smooth organic
         # parts go to Quad patches (within the tolerance, no facets); everything else, and any
@@ -121,6 +134,12 @@ def convert(src, dst, kw, engine="classic", log=None, progress=None):
     if engine == "ladder":
         log("Using the EXPERIMENTAL Ladder engine (easy things first: the mesh is looked at, a route is chosen, "
             "the hard leftover is capped or guesstimated)")
+        # (0.11.5, TODO B1) the first rung: a prismatic part as a stack of extruded slabs, kept only inside the usual
+        # deviation check; anything else falls through in milliseconds
+        from tostep.plugins.mesh2step import slabs
+        rs = slabs.try_convert(src, dst, kw, log=log, progress=progress)
+        if rs is not None:
+            return rs
         prog = progress or (lambda f: None)
         rep1 = classic.convert(src, dst, _params(classic, {**kw, "ladder": True}), log=log, progress=prog)
         d1 = rep1.max_dev if rep1.max_dev == rep1.max_dev else float("inf")

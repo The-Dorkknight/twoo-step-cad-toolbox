@@ -398,6 +398,9 @@ def _fuse(shapes, tol, c, log):
     except ImportError:
         from OCP.TopTools import TopTools_ListOfShape
     t = time.time()
+    from tostep.core import meshnp
+    meshnp.silent(log, "Stitching: Boolean union of the pieces (OpenCASCADE)", sum(c._count_faces(x) for x in shapes),
+                  "fuse", "faces")
     try:
         args, tools = TopTools_ListOfShape(), TopTools_ListOfShape()
         args.Append(shapes[0])
@@ -481,7 +484,10 @@ def stitch(step_files, ax, cuts_mm, tol, log):
         removed += n
         opened.append(o)
     log(f"Stitching: {removed} flat cap face(s) taken off the {len(shapes)} pieces")
+    from tostep.core import meshnp
+    n_f = sum(c._count_faces(o) for o in opened)
     for fac in SEW_FACTOR:
+        meshnp.silent(log, f"Stitching: sewing the pieces at {fac:g} x the tolerance (OpenCASCADE)", n_f, "sew", "faces")
         sew = BRepBuilderAPI_Sewing(tol * fac, True, True, True, False)
         for o in opened:
             for shell in c._explore(o, TopAbs_SHELL):
@@ -578,7 +584,8 @@ def convert_split(in_path, out_path, params, scale, n_pieces, parallel_setting="
     log = log or (lambda s: None)
     progress = progress or (lambda f: None)
     t0 = time.time()
-    mesh = trimesh.load(in_path, force="mesh", process=True)
+    from tostep.core import meshnp
+    mesh = meshnp.load_mesh(in_path)    # (0.11.5, TODO A4) a binary STL straight into arrays
     mesh.merge_vertices()
     if not mesh.is_watertight:
         # a scan is rarely closed as it comes: the scan clean-up (loose pieces out, holes filled) first, so the cuts can be capped
@@ -637,9 +644,16 @@ def convert_split(in_path, out_path, params, scale, n_pieces, parallel_setting="
     os.makedirs(work, exist_ok=True)
     try:
         files = []
+        from tostep.core import meshnp
         for k, m in enumerate(pieces):
             stl = os.path.join(work, f"piece{k + 1}.stl")
-            m.export(stl)
+            # (0.11.5, TODO A3) "closed" as the piece's own process will read it back: an STL keeps float32 positions
+            # only, so two distinct vertices on one spot pinch on reading. Checked before the piece is handed out
+            ok, nb = meshnp.stl_closed(m.vertices, m.faces)
+            if not ok:
+                raise SplitError(f"piece {k + 1} is closed in memory but would not be closed when written as an STL "
+                                 f"and read back ({nb} piece(s))")
+            meshnp.write_stl(stl, m.vertices, m.faces)       # (0.11.5, TODO A4) straight from the arrays
             files.append((stl, os.path.join(work, f"piece{k + 1}.step")))
         par = pieces_at_a_time(parallel_setting if parallel_setting not in (None, "") else params.get("split_parallel"), n)
         log(f"Converting {n} pieces, " + ("one at a time" if par == 1 else f"{par} at a time"))
@@ -683,9 +697,8 @@ def convert_split(in_path, out_path, params, scale, n_pieces, parallel_setting="
             rep.n_nurbs = len(kinds) - rep.n_planes - rep.n_primitives
         if ok:
             rep.step_volume = c._volume(back)
-        m_mm = mesh.copy()
-        m_mm.apply_scale(scale)
-        rep.mesh_volume = float(abs(m_mm.volume))
+        rep.mesh_volume = float(abs(meshnp.volume(mesh.vertices, mesh.faces))) * scale ** 3   # (0.11.5, A4: no copy)
+        m_mm = mesh if scale == 1.0 else trimesh.Trimesh(np.asarray(mesh.vertices) * scale, mesh.faces, process=False)
         rep.mean_dev, rep.max_dev = c.measure_deviation(m_mm, back, tol)
         rep.worst_at = c._DEBUG.pop("worst_at", ())
         rep.seconds = time.time() - t0
@@ -705,9 +718,14 @@ def maybe_run(job, p):
     if setting in ("off", "ask"):
         return None
     try:
-        mesh = trimesh.load(job.src, force="mesh", process=True)
-        n = pieces_for(len(mesh.faces), setting)
-        del mesh
+        from tostep.core import meshnp
+        if meshnp.is_binary_stl(job.src):
+            # (0.11.5, TODO A4) the triangle count is in the file's header: the whole mesh was loaded only to count it
+            n = pieces_for(meshnp.stl_count(job.src), setting)
+        else:
+            mesh = trimesh.load(job.src, force="mesh", process=True)
+            n = pieces_for(len(mesh.faces), setting)
+            del mesh
         if n < 2:
             return None
         return convert_split(job.src, job.out, p, job.scale, n, p.get("split_parallel"), log=job.log, progress=job.progress)

@@ -1,7 +1,174 @@
 # Changelog
 
 Newest first. The release notes are cut from the section whose heading starts with the version number
-(`## 0.11.4-wip — edge-keeping smoothing for scans, a better "is it a scan?" test, a question before a scan is converted, two bugs the benchmarks found
+(`## 0.11.9-wip — the experimental set: tilted cones, thread handling, a turned-part route
+
+Built and tested 1 December 2026. Research note: `docs/research/EXPERIMENTAL_SET.md`. Rule: low-risk fixes in Classic, the rest opt-in
+with Classic as the fallback, asked about on the page like scans and cones.
+
+- **Classic fixes (no opt-in):** arc fit must hug its boundary and the cylinder witness takes only full rings (a rounded plate with a
+  hole: facets before, 11 faces now); volume check (warn only) also in Quad patches and v2; the worst-point note from 5 x tol.
+- **EXPERIMENTAL, tilted cones:** `cone_mode` experimental now also finds cones on a slanted axis (13 to 9 faces on a tilted countersink).
+- **EXPERIMENTAL, thread handling** (`threads.py`, `thread_mode`, `--thread-mode`, Settings → Screw threads, page question): a thread is found
+  from the steady walk of the radial bump up the part; the threaded stretch is kept as exact facets. Classic only logs that a thread was seen.
+  38 s on the test rod against 1,070 s for Classic in the same session (noisy: other jobs ran); no helical surface yet.
+- **EXPERIMENTAL, turned-part route** (`turn_mode`, `--turn-mode`, Settings → Turned parts, page question on the Classic engine): torus 56 NURBS in
+  30 s becomes 9 faces in 7 s.
+- Tests: `tests/test_experimental_set.py` (10). Golden: `torus-classic`, `torus-turned` (16 cases). Not built: lathe profile cut-points.
+
+## 0.11.8-wip — EXPERIMENTAL cone recognition, asked about like a scan
+
+Built and tested 1 December 2026. Research note: `docs/research/CONE_RECOGNITION.md` (after `OUTSTANDING_FIXES.md`).
+
+- **New, EXPERIMENTAL: cone recognition** (`cones.py`; `cone_mode` classic / experimental / ask; `--cone-mode`).
+  Full-ring cones (countersinks, chamfers on holes and shafts, frustums, cones) found from facet bands along x, y or z
+  and written as true cones. Countersunk plate 103 → 8 faces; frustum 98 → 3; 45° chamfers were spheres, now cones;
+  a cone to its tip passes the volume check (was 1.93 % light). The real overhang test, knob, torus, sphere: unchanged.
+- **The page asks**, like the 3D-scan question: when full-ring cones are found before a surface conversion, "Cones:
+  classic or experimental?" with what was found. Settings → Cones (default: ask me). The CLI defaults to classic.
+- Partial bands (under 300°) are left to Classic: accepting them split faces on the overhang test (227 → 239).
+- Tests: `tests/test_cones.py` (9). Golden: `frustum-cones`, `chamfer-cones`, `cone-cones` (14 cases, all pass).
+- Blindspot suite (`tools/blindspots.py`, `docs/research/BLINDSPOTS.md`, 3 timed runs each): a threaded rod is 45-80 s, 640
+  facet regions, 5.2 x tol on every engine; Classic leaves 6 faces of a hollow housing as facets (Staged: clean 28 faces);
+  tilted cones stay NURBS; a spur gear is fine. No converter change.
+- Tools: `tools/cad_features.py` (CAD-style test parts), `tools/guard_matrix.py` gains a `cones` setting.
+
+## 0.11.7-wip — volume guard and strict outlines (lessons from Unslice)
+
+Built and tested 1 December 2026. Research note: `docs/research/VOLUME_GUARD.md`.
+
+- **New: volume guard** (`volume_guard`: warn / fallback / off; `--volume-guard`; Settings → Volume check).
+  After a surface conversion of a closed mesh, the solid's signed volume is compared with the mesh's, allowing
+  2 × tolerance × surface area + 0.2 %. Inside-out solids are reported too (`abs()` used to hide them).
+  - warn (default): a log line and a "Volume check" line in the result; the STEP is kept.
+  - fallback: write the exact faceted solid instead.
+
+  Cost 0.007–0.042 s. No false alarms on the golden set, the overhang test or the knob.
+- **Found by it: a 96-section cone comes out 1.93 % light** from Classic, Standard and Quick (lathe route,
+  10 NURBS faces, 0.235 mm off). Not fixed yet (TODO). Golden cases `cone-guard` (the guard falls back:
+  97 faces, 0.0000 mm) and `cone-observe` (today's result, loose limits) record it.
+- **New, opt-in: strict outlines** (`strict_outlines`; `--strict-outlines`; Settings → Keep sharp corners in
+  outlines, and Extrude → Keep sharp corners). A smooth outline must follow the traced loop both ways:
+  - traced points within tol;
+  - chord middles within tol plus their own sag (corners get none);
+  - no overshoot.
+
+  A loop that fails is kept as straight segments. In the slab route, a slab whose volume misses its section is
+  rebuilt that way instead of the whole route being dropped. On 101 synthetic loops it kept true circles (even a
+  coarse 24-gon) and rejected 7 kinked letter shapes that strayed 0.05–0.15 mm. Not yet seen to change a real file
+  in the toolbox.
+- Tests: `tests/test_volume_guard.py` (10). Golden: 2 cone cases.
+- Placement tests (1 Dec 2026, `tools/guard_matrix.py`, `docs/research/LADDER_PLACEMENT.md`): guard and strict outlines change nothing
+  on the overhang file, knob or made parts (no false alarms, time within 1 s). A frustum is 98 faces (no cone primitive); a true cone
+  is 1.93 % light. Decision: guard stays default warn, strict stays opt-in.
+- Outstanding fixes researched and ranked (`docs/research/OUTSTANDING_FIXES.md`, `tools/cad_features.py`): a countersunk hole
+  is 103 faces and 45° chamfers come out as spheres on every engine; cause traced to the lathe finder on coarse meshes.
+  Next: a cone witness, the guard in Quad/v2, a worst-point warning. No converter code changed.
+
+## 0.11.6-wip — install and update add-on plug-ins from the Install tab, .3mf without lxml
+
+Built and tested 30 November 2026 after a report: a .3mf failed with "No module named 'lxml'", and Unslice did not
+get a tab, whether copied into the plug-in folder or started from its own launcher.
+
+- **Fixed: .3mf files without lxml** (`tostep/core/threemf.py`). trimesh reads 3MF only with lxml, which the
+  portable Python did not have. A small reader on the standard library now takes over when lxml is missing:
+  meshes, components in other model files (Bambu/Orca projects keep them in `3D/Objects/`) and every transform.
+  A Bambu-style project with two components in another file: 24 faces, 800 mm³, the right place on the plate.
+  `lxml` is also added to requirements.txt, so a fresh install has it anyway.
+- **New: add-on plug-ins have a home, `plugins/` in the toolbox folder.** It is scanned at start-up like the
+  built-ins, and the toolbox's tidy-up and updates never touch it.
+- **New: Install tab → "Install or update a plug-in (.zip)…"** (and `run_tostep.py plugins install <zip or folder>
+  [--force]`; `tostep/core/addons.py`). It finds the plug-in inside the zip (a whole repository zip is fine), and:
+  installs it if new; replaces an older or same version; refuses an older version over a newer one unless "allow
+  going back" is ticked; refuses a built-in's id, a broken manifest, a zip with paths that climb out of it or that
+  unpacks past 500 MB. The old folder is moved aside before the new one goes in, and put back if the swap fails.
+  The card also lists every plug-in, where it came from and why one cannot be used. Restart the toolbox to see a new tab.
+- **Fixed: an add-on copied into `tostep/plugins/` by hand.** Two things went wrong: it was imported as
+  `tostep.plugins.unslice` instead of `unslice` (so "No module named 'unslice'"), and the start-up tidy-up treats
+  unknown files in the code folder as leftovers from an older version and moves them into `_old_files/`. Now such
+  a folder is imported by its own name, and the tidy-up moves it into `plugins/` instead of `_old_files/`.
+- Checked with the real Unslice 0.2.0-wip zip: installed from the CLI and through the web route, listed as
+  "installed in the toolbox's plugins folder", its G-code → STEP tab is on the page, and
+  `block-with-hole_cura.gcode` came out as one slab (1 hole, loops fitted with arcs), STEP + STL (268 triangles) in 22 s on the 2-core cloud machine.
+- **New: "Restart the toolbox now"** appears after an install (Linux/macOS; `/api/restart`). The toolbox starts
+  itself again at the same address and the page reloads with the new tab. Refused while a job runs. Found from the
+  second report (Unslice 0.2.1-wip "installed but no button"): on the user's laptop the add-on was installed in the
+  right place and was imported at the next start. Most likely the browser was still on the old page, or the tab
+  was not recognised: it is called **G-code → STEP**, not "Unslice". So the install message and the plug-in list now
+  name the tab, the list flags a tab "not loaded yet: restart", and say that closing only the browser tab does not
+  stop the toolbox (the terminal window does). Measured here: install, restart, the page has the tab, same port.
+- **Fixed: the 3D preview showed a designed triangle as a "facet".** Reported on overhang test.3mf: the
+  recessed triangle inside the "4" was dark in the preview ("1 facet triangles") although the STEP had no faceted
+  regions; it is one exact flat face with its three walls. The preview called every flat face with three straight
+  edges a facet. Now it does only when that triangle shares an edge with another such triangle (kept mesh triangles
+  come in patches). Checked: the user's STEP now shows 95 flat, 0 facets; a 320-triangle faceted sphere still shows
+  320 facets. Only the preview's colours changed; the STEP never had the problem. `tests/test_preview3d.py` (2).
+- Tests: `tests/test_addons.py` (14), two more in `tests/test_tidy.py`.
+- Not checked: why Unslice's own launcher (which sets `TOSTEP_PLUGIN_PATH`) gave no tab on your laptop. It does
+  here. The Install tab route above does not depend on it.
+
+## 0.11.5-wip — prismatic parts as slabs, holes found from sections, reductions that stay closed, a line before every silent step
+
+Built and tested 29 November 2026 from [TODO.md](TODO.md) batches A to C (2-core cloud Linux, synthetic CAD-style
+meshes and the golden set; **not yet run on S99, a real exported CAD STL or a 7th-gen i3**).
+
+- **New: the slab route** (Ladder engine: Quick, Draft, and Standard when Quad patches does not take the part;
+  `slabs.py`, docs/research/SLAB_ROUTE.md). A part whose every facet is flat to one axis or square to it is cut
+  into slabs between its flat levels, each drawn with true lines, arcs and circles, extruded, fused and merged,
+  and kept only if it passes the usual two-way deviation check; otherwise the part goes on as before. A block with
+  a 64-segment hole: **58 faces (19 NURBS) → 7** (6 flat, 1 cylinder), 1.0 → 0.3 s; a 64-segment cylinder 130 → 3.
+  Never on scans or curved parts. On by default (it stays within the tolerance); off: Advanced *Slab route*,
+  `--no-slabs`, `TOSTEP_SLABS=0`.
+- **New: round walls found from sections** (Classic, all presets; `witness.py`, docs/research/CYLINDER_WITNESS.md).
+  Before the flat-face search, three cross-sections per axis find the holes, bosses and fillets, and their long thin
+  facets go to the cylinder fitter instead of becoming flat strips. Block with hole 58 → **7** faces, cylinder 130 →
+  **3**, box with filleted edges 52 → **10**; sphere, slot plate, bracket and the golden knob unchanged. Golden
+  `cylinder` case 98 → 3 faces. Four checks keep lookalikes out (spheres, a torus's edge row, a wall that blends
+  into a round): each came from a failure on the way, written up in the note. On by default (stays within the
+  tolerance); off: Advanced *Cylinder witness*, `--no-cyl-witness`, `TOSTEP_CYL_WITNESS=0`.
+- **New, optional (off by default): a Douglas-Peucker section picker for Loft** (`loft_picker = shape`,
+  `--loft-picker shape`; docs/research/LOFT_PICKER.md). Sections where a straight run on size and centre would
+  miss by over 0.02 mm, up to 24. Mean distance from the mesh: knob 0.166 → 0.048 mm, vase 0.211 → 0.071 mm, a cone
+  needs 2 sections instead of 5; but more faces (knob 9 → 25, filleted block 18 → 78), so it is your choice.
+- **Fixed: a hole in a Profile / Extrude face was wound like its outline**, so the face measured outline + hole and
+  failed the geometry check (`profile2d._face`; found building the slab route). Holes are now oriented properly.
+- **New: a line before every step that goes quiet** (pyfqmr reduction, sewing, face merging, fuse; `meshnp.silent`):
+  "silent until it ends, about 8 s on a recent computer, up to 38 s on an old laptop — it has not hung". Only for
+  steps expected to take 3 s or more; rates measured (pyfqmr ~400,000 triangles/s, unify ~25,000 faces/s, sewing
+  grows faster than linear); the fuse rate is a guess.
+- **Fixed: a mesh reduction could open a closed mesh**, and Guesstimate then stopped reducing. The rebuild after
+  pyfqmr no longer uses a rounded-grid merge: doubled faces are dropped in pairs and only float32-identical vertices
+  joined (`meshnp.clean_reduced`). Six noisy test reductions: 6 of 6 stay closed (3 of 6 before); a T-part that
+  Guesstimate could not reduce at all now goes 252,996 → 15,810 triangles; a noisy sphere 81,920 → 10,240 (was
+  40,960). docs/research/BATCH_A.md.
+- **"Closed" is now checked as an STL reader will see it** (float32 positions joined): the hardpoint STL log says
+  whether it is closed as an STL; a sliced piece that is not is refused before a worker gets it.
+- **Less memory on big meshes**: trimesh's caches dropped before smoothing and reduction; on a short-memory computer
+  (Potato profile, `TOSTEP_LOW_MEMORY=1`, or a mesh needing over a quarter of free RAM) a NumPy loader is used. A
+  1.3 M-triangle scan's load peak 1,957 → 1,320 MB; a 2.6 M-triangle scan's preparation 4,053 → 2,972 MB (2,618 MB
+  low-memory). Sliced jobs count triangles from the STL header and measure volume without a second mesh.
+- Tests: `test_batch_a.py`, `test_slabs.py`, `test_witness.py`, `test_loft_picker.py` (29 new). Paper v1.20.
+
+## 0.11.4-wip — edge-keeping smoothing for scans, a better "is it a scan?" test, a question before a scan is converted, two bugs the benchmarks found
+
+- **Tidy-up and planning (29 November 2026). No change to how parts are converted.**
+  - **Fixed: the 25 November zip left `texture.py` off `RELEASE_FILES.txt`.** That list tells the leftover clean-up
+    which files belong to the release. Anything under `tostep/` that is not on it is moved into `_old_files/` at
+    start-up, so `texture.py` would have been moved there, and the texture option would then have failed when
+    switched on. Also missing: its tests, TEXTURE_AND_VENTS.md and its picture. The list is rewritten, and the new
+    `tests/test_release_list.py` fails if any file of the release is missing from it.
+  - **New: [TODO.md](TODO.md)**, the build order for the next work. Batch A (small, low risk): a log line before
+    every silent native step, a mesh reduction that stays closed, "closed" checked after an STL round trip, and
+    NumPy checks and an STL writer instead of a second big mesh object. Batch B: the slab route for prismatic
+    parts. Batch C: a cylinder found from sections, and a Douglas-Peucker section picker for Loft. It also lists
+    the items still open from November (round vent walls, rim denoise, cutting sliced jobs by work, loft
+    integration, memory-aware slicing).
+  - **New: [docs/research/LESSONS_FROM_UNSLICE.md](docs/research/LESSONS_FROM_UNSLICE.md)**, the research behind
+    batches A to C, measured while building Unslice (synthetic meshes, not yet tried in the toolbox).
+  - **New: [docs/HANDOVER.md](docs/HANDOVER.md)**, where the project stands, so the next session starts from a
+    file, not a chat.
+  - SOLID_EVIDENCE paper v1.19 (no new method; section 4 lists the two newest notes).
+  - Checked: test suite 294 passed, 2 skipped (OpenSCAD not installed); golden benchmark all inside limits.
 
 - **New, optional (Advanced, both off by default): surface texture and ragged vents** (asked for on 25 November 2026 after the S99 grip's slight "Glock grip" texture and messy vents; docs/research/TEXTURE_AND_VENTS.md).
   - **Surface texture: Cover it, over its peaks** (`texture = peaks`, `--texture peaks`; `texture.py`). The texture is found first: windows 1.5 mm across, with 4 or more bumps spread both ways, at least half the tolerance deep, then shrunk and grown by one window so rims, edges and seam lines drop out. It is then covered with a smooth skin at the mean height of its peaks, so the outside size is kept and the valleys are filled. The log says how deep they were. On a synthetic grip (0.3 mm stipple, a vent beside it): **18,128 faces / 612 s become 132 faces / 175 s**, no original point outside the STEP (texture off cut the peaks by up to 0.078 mm), and the vent is left untouched. *Through its middle* (`mean`) puts the skin at the average height instead. **On S99 it correctly finds nothing to do**: its texture is 0.02 to 0.04 mm deep, under half its 0.082 mm tolerance, so the fitter had already averaged it (that is the 0.19 % volume shortfall). A sliced job covers the texture once, on the whole part, before the cut.

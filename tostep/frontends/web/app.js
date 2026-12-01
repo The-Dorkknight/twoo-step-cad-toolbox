@@ -4,7 +4,22 @@ const KIND_TAB=__KIND_TAB__, KIND_NAME=__KIND_NAME__, NO_ORIG=__NO_ORIG__, NO_PR
 const $=id=>document.getElementById(id);
 const sel={},UPLOADED={};          // UPLOADED[tab]: what a tab does after its file arrived
 async function integ(w){const l=$('log-plug');l.textContent='Working…';try{const j=await api('/api/integrate',{what:w});l.textContent=j.lines.join('\n')}catch(e){l.textContent=e.message}}
-function tab(t){for(const k of window.TABS){$('p-'+k).classList.toggle('hide',k!==t);$('t-'+k).classList.toggle('on',k===t)}}
+// (0.11.6) add-on plug-ins: list, and install/update one from its .zip
+async function plugList(){const el=$('plug-list');if(!el)return;try{const j=await api('/api/plugins');
+  const rows=j.plugins.map(p=>'<div>'+(p.problem?'⚠️ ':'✔ ')+'<b>'+esc(p.name)+'</b> '+esc(p.version)+(p.tab?' — tab <b>'+esc(p.tab)+'</b>'+(document.getElementById('t-'+p.tabid)?'':' <span style="color:#c80">(not loaded yet: restart)</span>'):'')+' <span class="hint">('+esc(p.source)+(p.problem?' — '+esc(p.problem):'')+')</span></div>');
+  const bad=j.errors.map(e=>'<div>✖ '+esc(e.folder)+': '+esc(e.error)+'</div>');
+  el.innerHTML=rows.join('')+bad.join('')+'<div class="hint">Add-on folder: '+esc(j.folder)+'</div>'}catch(e){el.textContent=e.message}}
+async function plugRestart(){const l=$('log-addon');l.textContent='Restarting the toolbox…';
+  try{const j=await api('/api/restart',{});if(!j.ok){l.textContent=j.error;return}}catch(e){}
+  const t0=Date.now();
+  for(;;){try{const r=await fetch('/',{cache:'no-store'});if(r.ok&&!(await r.text()).includes(TOKEN)){location.reload();return}}catch(e){}
+    if(Date.now()-t0>120000){l.textContent='It is taking long: start the toolbox again from its folder.';return}
+    l.textContent='Restarting the toolbox… '+Math.round((Date.now()-t0)/1000)+' s';await new Promise(r=>setTimeout(r,1000))}}
+function plugPick(){const p=$('pick');p.accept='.zip';p.onchange=()=>{if(p.files[0])plugInstall(p.files[0]);p.value=''};p.click()}
+async function plugInstall(file){const l=$('log-addon');l.textContent='Installing '+file.name+'…';
+  try{const f=$('plug-force').checked?'1':'';const r=await fetch('/api/plugin_install?name='+encodeURIComponent(file.name)+'&force='+f,{method:'POST',headers:{'X-Token':TOKEN},body:file});
+    const j=await r.json();l.textContent=(j.lines||[j.error]).join('\n');plugList();if(j.restart)$('plug-restart').classList.remove('hide')}catch(e){l.textContent='Failed: '+e.message}}
+function tab(t){for(const k of window.TABS){$('p-'+k).classList.toggle('hide',k!==t);$('t-'+k).classList.toggle('on',k===t)}if(t==='plug')plugList()}
 async function api(path,body){const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:{'X-Token':TOKEN,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.error||r.statusText);return j}
 function fmt(n){return n>1e6?(n/1e6).toFixed(1)+' MB':(n/1e3).toFixed(0)+' kB'}
 async function upload(which,file){

@@ -15,8 +15,17 @@ Step-by-step: [ADDING_A_PLUGIN.md](ADDING_A_PLUGIN.md).
 
 ## Where plug-ins come from
 1. The folders under `tostep/plugins/` that hold a `manifest.toml` (built in).
-2. Folders inside any directory named in `TOSTEP_PLUGIN_PATH` (separated like `PATH`). A plug-in there cannot replace a
+2. (0.11.6) Add-ons installed in the toolbox's own `plugins/` folder (or `TOSTEP_ADDON_DIR`): put there by the
+   Install tab's **Install or update a plug-in (.zip)…** or `run_tostep.py plugins install <zip or folder>`.
+   Updates and the start-up tidy-up never touch this folder.
+3. Folders inside any directory named in `TOSTEP_PLUGIN_PATH` (separated like `PATH`). A plug-in there cannot replace a
    built-in one: a repeated id, job kind, command or tab is refused and the first one wins.
+
+An add-on is imported by its own folder name (`entry = "unslice:run"`), so it does not belong in `tostep/plugins/`.
+One copied there by hand still loads, and the start-up tidy-up moves it into `plugins/`.
+
+Installing compares `version` (x.y.z; `0.2.0` is newer than `0.2.0-wip`): newer or the same replaces the installed
+copy; older is refused unless forced. Built-in ids cannot be installed over.
 
 A plug-in that is broken, or needs one that is missing, is **skipped and reported** (`tostep plugins`, the Install
 tab); it never stops the others. A plug-in from `TOSTEP_PLUGIN_PATH` is Python code that runs with your rights, like

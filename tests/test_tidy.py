@@ -47,6 +47,18 @@ class Tidy(unittest.TestCase):
         self.assertIsNone(tidy.at_startup(self.d, lambda s: None))
         self.assertTrue(os.path.exists(os.path.join(self.d, "tostep", "plugins", "oldplug", "manifest.toml")))
 
+    def test_hand_dropped_addon_is_moved_to_the_addon_folder(self):
+        _touch(self.d, "tostep/plugins/unslice/manifest.toml", 'id = "unslice"\nentry = "unslice:run"\n')
+        _touch(self.d, "tostep/plugins/unslice/__init__.py")
+        tidy.at_startup(self.d, lambda s: None)
+        self.assertTrue(os.path.exists(os.path.join(self.d, "plugins", "unslice", "manifest.toml")))
+        self.assertFalse(os.path.exists(os.path.join(self.d, "tostep", "plugins", "unslice")))
+
+    def test_installed_addons_are_never_leftovers(self):
+        _touch(self.d, "plugins/README.md")
+        _touch(self.d, "plugins/unslice/manifest.toml")
+        self.assertNotIn("plugins/unslice/manifest.toml", tidy.leftovers(self.d))
+
     def test_no_list_no_action(self):
         os.remove(os.path.join(self.d, tidy.LIST))
         self.assertEqual(tidy.leftovers(self.d), [])

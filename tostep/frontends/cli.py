@@ -195,12 +195,23 @@ def run_gpu_cli(argv):
 
 
 def run_plugins_cli(argv):
+    """`plugins` lists them; `plugins install <zip or folder> [--force]` installs or updates an add-on."""
     from tostep.core import registry
+    if argv and argv[0] == "install":
+        from tostep.core import addons
+        args = [a for a in argv[1:] if not a.startswith("--")]
+        if len(args) != 1:
+            print("usage: run_tostep.py plugins install <plug-in .zip or folder> [--force]")
+            return 2
+        res = addons.install(args[0], force="--force" in argv)
+        for line in res.lines:
+            print(line)
+        return 0 if res.ok else 1
     reg = registry.discover(fresh=True)
     print("Plugins:")
     for p in sorted(reg.plugins.values(), key=lambda p: p.id):
         m = p.m
-        flags = [m.status] + (["built in"] if p.builtin else ["from TOSTEP_PLUGIN_PATH"])
+        flags = [m.status, p.source]
         print(f"  {m.id:<10} {m.version}  {m.name}  [{', '.join(flags)}]")
         print(f"             {m.summary}")
         if p.problem:

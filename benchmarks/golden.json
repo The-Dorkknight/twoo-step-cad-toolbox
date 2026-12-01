@@ -1,166 +1,360 @@
 {
- "about": "Release gate for Twoo STEP CAD Toolbox. Run: python tools/golden.py. Limits, not exact numbers (see benchmarks/README.md). Required Notice: Copyright Matthew Armstrong (https://github.com/The-Dorkknight). PolyForm Noncommercial 1.0.0.",
- "recorded_with": "0.11.0-wip on Linux x86-64, Python 3.13, cadquery-ocp 8.0.1.1.0, numpy 2.5.3, scipy 1.18.1, trimesh 5.2.0",
- "cases": [
-  {
-   "name": "box",
-   "part": {
-    "make": "box",
-    "name": "box"
-   },
-   "why": "The simplest CAD part: six flat faces. Anything but 6 means flat-face merging broke.",
-   "expect": {
-    "faces": [
-     6,
-     6
-    ],
-    "faceted_regions_max": 0,
-    "max_dev_max": 0.001,
-    "exact_area_pct_min": 99.9,
-    "seconds_max": 60
-   }
-  },
-  {
-   "name": "stepped",
-   "part": {
-    "make": "stepped",
-    "name": "stepped"
-   },
-   "why": "Two stacked blocks (two closed bodies): checks that several bodies still come out as valid solids.",
-   "expect": {
-    "faces": [
-     12,
-     12
-    ],
-    "faceted_regions_max": 0,
-    "max_dev_max": 0.001,
-    "exact_area_pct_min": 99.9,
-    "seconds_max": 60
-   }
-  },
-  {
-   "name": "sphere",
-   "part": {
-    "make": "sphere",
-    "name": "sphere"
-   },
-   "why": "A smooth ball must become sphere surfaces, not thousands of triangles.",
-   "expect": {
-    "faces": [
-     1,
-     4
-    ],
-    "faceted_regions_max": 0,
-    "max_dev_max": 0.05,
-    "exact_area_pct_min": 99.0,
-    "seconds_max": 120
-   }
-  },
-  {
-   "name": "cylinder",
-   "part": {
-    "make": "cylinder",
-    "name": "cylinder"
-   },
-   "why": "KNOWN WEAKNESS, locked so it can only get better: Classic (the default engine) leaves a 96-sided cylinder as 98 flat strips. The next two cases show Standard and Quick get it right (3 faces).",
-   "expect": {
-    "faces": [
-     3,
-     98
-    ],
-    "faceted_regions_max": 0,
-    "max_dev_max": 0.05,
-    "exact_area_pct_min": 99.0,
-    "seconds_max": 60
-   }
-  },
-  {
-   "name": "cylinder-auto",
-   "part": {
-    "make": "cylinder",
-    "name": "cylinder_auto"
-   },
-   "engine": "auto",
-   "why": "Standard (the Auto engine) must find the true cylinder: 3 faces.",
-   "expect": {
-    "faces": [
-     3,
-     3
-    ],
-    "faceted_regions_max": 0,
-    "max_dev_max": 0.02,
-    "exact_area_pct_min": 99.0,
-    "seconds_max": 60
-   }
-  },
-  {
-   "name": "cylinder-ladder",
-   "part": {
-    "make": "cylinder",
-    "name": "cylinder_ladder"
-   },
-   "engine": "ladder",
-   "why": "Quick (the Ladder engine) must take the lathe route: 3 faces.",
-   "expect": {
-    "faces": [
-     3,
-     3
-    ],
-    "faceted_regions_max": 0,
-    "max_dev_max": 0.02,
-    "exact_area_pct_min": 99.0,
-    "seconds_max": 60
-   }
-  },
-  {
-   "name": "knob",
-   "part": "tests/data/knob_plain.stl",
-   "why": "A real mixed part (plane, cylinders, a torus-like round, a ball): the everyday case. 0.10.2 gave 69 faces, 4 facet regions, 0.058 mm worst.",
-   "expect": {
-    "faces": [
-     55,
-     85
-    ],
-    "faceted_regions_max": 6,
-    "max_dev_max": 0.08,
-    "exact_area_pct_min": 85.0,
-    "seconds_max": 300
-   }
-  },
-  {
-   "name": "knob-quick",
-   "part": "tests/data/knob_plain.stl",
-   "engine": "ladder",
-   "why": "The same knob through Quick: must stay a valid solid within tolerance.",
-   "expect": {
-    "faces": [
-     55,
-     85
-    ],
-    "faceted_regions_max": 6,
-    "max_dev_max": 0.08,
-    "exact_area_pct_min": 85.0,
-    "seconds_max": 300
-   }
-  },
-  {
-   "name": "knob-hardpoint",
-   "part": "tests/data/knob_hardpoint.stl",
-   "kwargs": {
-    "mode": "surface",
-    "use_labels": true
-   },
-   "why": "The hardpoint STL of the same knob: its labelled faces are used instead of guessing, so 8 faces and no facets.",
-   "expect": {
-    "faces": [
-     6,
-     10
-    ],
-    "faceted_regions_max": 0,
-    "max_dev_max": 0.08,
-    "exact_area_pct_min": 90.0,
-    "seconds_max": 120
-   }
-  }
- ]
+  "about": "Release gate for Twoo STEP CAD Toolbox. Run: python tools/golden.py. Limits, not exact numbers (see benchmarks/README.md). Required Notice: Copyright Matthew Armstrong (https://github.com/The-Dorkknight). PolyForm Noncommercial 1.0.0.",
+  "recorded_with": "0.11.0-wip on Linux x86-64, Python 3.13, cadquery-ocp 8.0.1.1.0, numpy 2.5.3, scipy 1.18.1, trimesh 5.2.0",
+  "cases": [
+    {
+      "name": "box",
+      "part": {
+        "make": "box",
+        "name": "box"
+      },
+      "why": "The simplest CAD part: six flat faces. Anything but 6 means flat-face merging broke.",
+      "expect": {
+        "faces": [
+          6,
+          6
+        ],
+        "faceted_regions_max": 0,
+        "max_dev_max": 0.001,
+        "exact_area_pct_min": 99.9,
+        "seconds_max": 60
+      }
+    },
+    {
+      "name": "stepped",
+      "part": {
+        "make": "stepped",
+        "name": "stepped"
+      },
+      "why": "Two stacked blocks (two closed bodies): checks that several bodies still come out as valid solids.",
+      "expect": {
+        "faces": [
+          12,
+          12
+        ],
+        "faceted_regions_max": 0,
+        "max_dev_max": 0.001,
+        "exact_area_pct_min": 99.9,
+        "seconds_max": 60
+      }
+    },
+    {
+      "name": "sphere",
+      "part": {
+        "make": "sphere",
+        "name": "sphere"
+      },
+      "why": "A smooth ball must become sphere surfaces, not thousands of triangles.",
+      "expect": {
+        "faces": [
+          1,
+          4
+        ],
+        "faceted_regions_max": 0,
+        "max_dev_max": 0.05,
+        "exact_area_pct_min": 99.0,
+        "seconds_max": 120
+      }
+    },
+    {
+      "name": "cylinder",
+      "part": {
+        "make": "cylinder",
+        "name": "cylinder"
+      },
+      "why": "Was a known weakness (Classic left a 96-sided cylinder as 98 flat strips). Since 0.11.5 the cylinder witness finds it from sections: 3 faces, like Standard and Quick. Locked at 3 to 5.",
+      "expect": {
+        "faces": [
+          3,
+          5
+        ],
+        "faceted_regions_max": 0,
+        "max_dev_max": 0.05,
+        "exact_area_pct_min": 99.0,
+        "seconds_max": 60
+      }
+    },
+    {
+      "name": "cylinder-auto",
+      "part": {
+        "make": "cylinder",
+        "name": "cylinder_auto"
+      },
+      "engine": "auto",
+      "why": "Standard (the Auto engine) must find the true cylinder: 3 faces.",
+      "expect": {
+        "faces": [
+          3,
+          3
+        ],
+        "faceted_regions_max": 0,
+        "max_dev_max": 0.02,
+        "exact_area_pct_min": 99.0,
+        "seconds_max": 60
+      }
+    },
+    {
+      "name": "cylinder-ladder",
+      "part": {
+        "make": "cylinder",
+        "name": "cylinder_ladder"
+      },
+      "engine": "ladder",
+      "why": "Quick (the Ladder engine) must take the lathe route: 3 faces.",
+      "expect": {
+        "faces": [
+          3,
+          3
+        ],
+        "faceted_regions_max": 0,
+        "max_dev_max": 0.02,
+        "exact_area_pct_min": 99.0,
+        "seconds_max": 60
+      }
+    },
+    {
+      "name": "knob",
+      "part": "tests/data/knob_plain.stl",
+      "why": "A real mixed part (plane, cylinders, a torus-like round, a ball): the everyday case. 0.10.2 gave 69 faces, 4 facet regions, 0.058 mm worst.",
+      "expect": {
+        "faces": [
+          55,
+          85
+        ],
+        "faceted_regions_max": 6,
+        "max_dev_max": 0.08,
+        "exact_area_pct_min": 85.0,
+        "seconds_max": 300
+      }
+    },
+    {
+      "name": "knob-quick",
+      "part": "tests/data/knob_plain.stl",
+      "engine": "ladder",
+      "why": "The same knob through Quick: must stay a valid solid within tolerance.",
+      "expect": {
+        "faces": [
+          55,
+          85
+        ],
+        "faceted_regions_max": 6,
+        "max_dev_max": 0.08,
+        "exact_area_pct_min": 85.0,
+        "seconds_max": 300
+      }
+    },
+    {
+      "name": "knob-hardpoint",
+      "part": "tests/data/knob_hardpoint.stl",
+      "kwargs": {
+        "mode": "surface",
+        "use_labels": true
+      },
+      "why": "The hardpoint STL of the same knob: its labelled faces are used instead of guessing, so 8 faces and no facets.",
+      "expect": {
+        "faces": [
+          6,
+          10
+        ],
+        "faceted_regions_max": 0,
+        "max_dev_max": 0.08,
+        "exact_area_pct_min": 90.0,
+        "seconds_max": 120
+      }
+    },
+    {
+      "name": "cone-guard",
+      "part": {
+        "make": "cone",
+        "name": "cone_guard"
+      },
+      "kwargs": {
+        "mode": "surface",
+        "volume_guard": "fallback"
+      },
+      "why": "0.11.7. A 96-section cone. Today every surface engine makes it about 1.9 % too light (10 NURBS faces, 0.23 mm off: a known bug, TODO). The volume guard set to fall back must catch that and hand back the exact faceted solid. When the cone is fixed, expect 2-4 exact faces and no facets here.",
+      "expect": {
+        "faces": [
+          2,
+          120
+        ],
+        "faceted_regions_max": 1,
+        "max_dev_max": 0.01,
+        "exact_area_pct_min": 0,
+        "seconds_max": 60
+      }
+    },
+    {
+      "name": "cone-observe",
+      "part": {
+        "make": "cone",
+        "name": "cone_observe"
+      },
+      "why": "0.11.7. The same cone with the defaults (volume guard warns). Loose limits recording today's result (11 faces, 0.23 mm off) so it can't get worse unnoticed; tighten when the cone bug is fixed. (NURBS faces don't count as exact: 27 % today.)",
+      "expect": {
+        "faces": [
+          2,
+          20
+        ],
+        "faceted_regions_max": 0,
+        "max_dev_max": 0.3,
+        "exact_area_pct_min": 20.0,
+        "seconds_max": 60
+      }
+    },
+    {
+      "name": "frustum-cones",
+      "part": {
+        "make": "revolve",
+        "name": "frustum_cones",
+        "profile": [
+          [
+            0,
+            0
+          ],
+          [
+            10,
+            0
+          ],
+          [
+            5,
+            25
+          ],
+          [
+            0,
+            25
+          ]
+        ]
+      },
+      "kwargs": {
+        "mode": "surface",
+        "cone_mode": "experimental"
+      },
+      "why": "0.11.8. A frustum: Classic makes 98 faces (96 flat triangles; no cone primitive). Experimental cone recognition must make 2 flats and 1 true cone.",
+      "expect": {
+        "faces": [
+          3,
+          3
+        ],
+        "faceted_regions_max": 0,
+        "max_dev_max": 0.02,
+        "exact_area_pct_min": 0,
+        "seconds_max": 60
+      }
+    },
+    {
+      "name": "chamfer-cones",
+      "part": {
+        "make": "revolve",
+        "name": "chamfer_cones",
+        "profile": [
+          [
+            0,
+            0
+          ],
+          [
+            9,
+            0
+          ],
+          [
+            10,
+            1
+          ],
+          [
+            10,
+            19
+          ],
+          [
+            9,
+            20
+          ],
+          [
+            0,
+            20
+          ]
+        ]
+      },
+      "kwargs": {
+        "mode": "surface",
+        "cone_mode": "experimental"
+      },
+      "why": "0.11.8. A cylinder with 1 mm 45\u00b0 chamfers: Classic writes the chamfers as sphere faces. Experimental cone recognition must make them cones: 2 flats, 1 cylinder, 2 cones.",
+      "expect": {
+        "faces": [
+          5,
+          5
+        ],
+        "faceted_regions_max": 0,
+        "max_dev_max": 0.02,
+        "exact_area_pct_min": 0,
+        "seconds_max": 60
+      }
+    },
+    {
+      "name": "cone-cones",
+      "part": {
+        "make": "cone",
+        "name": "cone_cones"
+      },
+      "kwargs": {
+        "mode": "surface",
+        "cone_mode": "experimental"
+      },
+      "why": "0.11.8. A cone to its tip: Classic is 1.93 % light and 0.235 mm off (cone-observe). Experimental: the base and the cone side as a lathe surface of a straight line, within about the tolerance.",
+      "expect": {
+        "faces": [
+          2,
+          4
+        ],
+        "faceted_regions_max": 0,
+        "max_dev_max": 0.03,
+        "exact_area_pct_min": 0,
+        "seconds_max": 60
+      }
+    },
+    {
+      "name": "torus-classic",
+      "part": {
+        "make": "torus",
+        "name": "torus"
+      },
+      "kwargs": {
+        "mode": "surface",
+        "turn_mode": "classic"
+      },
+      "why": "0.11.9. The Classic engine fits a torus as freeform patches (56 NURBS, about 30 s). Kept as the fallback the opt-in must always have: a solid within tolerance.",
+      "expect": {
+        "faces": [
+          1,
+          80
+        ],
+        "faceted_regions_max": 0,
+        "max_dev_max": 0.06,
+        "exact_area_pct_min": 0,
+        "seconds_max": 120
+      }
+    },
+    {
+      "name": "torus-turned",
+      "part": {
+        "make": "torus",
+        "name": "torus"
+      },
+      "kwargs": {
+        "mode": "surface",
+        "turn_mode": "experimental"
+      },
+      "why": "0.11.9. Turned-part route (experimental): the torus through the Ladder's lathe-first route: 9 faces in about 6 s.",
+      "expect": {
+        "faces": [
+          1,
+          14
+        ],
+        "faceted_regions_max": 0,
+        "max_dev_max": 0.06,
+        "exact_area_pct_min": 0,
+        "seconds_max": 60
+      }
+    }
+  ]
 }

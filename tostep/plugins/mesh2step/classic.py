@@ -39,6 +39,7 @@ import numpy as np
 import trimesh
 
 from tostep.plugins.mesh2step import meshfix                     # trimesh.repair.fix_normals without the pure-Python graph walk
+from tostep.core import meshnp                                     # (0.11.5) NumPy closed check / volume / STL, closed reductions
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components, dijkstra
 
@@ -151,6 +152,13 @@ class Params:
     skip_planes: bool = False      # (internal) organic route: no flat-face search
     lathe_first: bool = False      # (internal) lathe route: surfaces of revolution claimed before the flat search
     scan: bool = False             # (internal, 0.11.4) the mesh was found to be a noisy scan (scan_prep)
+    slabs: bool = True             # 0.11.5: Ladder engine, try the slab route first (slabs.py)
+    strict_outlines: bool = False  # 0.11.7: smooth outlines must follow the traced loop both ways (opt-in)
+    turn_mode: str = "ask"         # 0.11.9: "classic" / "experimental" (turned parts go to the Ladder's lathe-first route; engines.py) / "ask"
+    thread_mode: str = "ask"       # 0.11.9: "classic" (as before) / "experimental" (threads.py: threaded stretch kept as exact facets) / "ask"
+    cone_mode: str = "ask"         # 0.11.8: "classic" (as before) / "experimental" (cones.py) / "ask" (the page asks; = classic here)
+    volume_guard: str = "warn"     # 0.11.7: "warn" / "fallback" / "off": the result's volume against the mesh's
+    cyl_witness: bool = True       # 0.11.5: cylinders witnessed by sections before the flat-face search (witness.py)
     clean_vents: bool = False      # 0.11.4 (OPTIONAL): ragged vent/slot/pocket walls with sharp edges made flat within
                                    # three times the tolerance (find_vent_walls); off = as before
     texture: str = "off"           # 0.11.4 (texture.py, OPTIONAL): "peaks" = a surface texture (stipple grip, knurl) is
@@ -174,6 +182,7 @@ class Report:
     is_valid: bool = False
     mesh_volume: float = 0.0
     step_volume: float = 0.0
+    volume_note: str = ""
     max_dev: float = float("nan")
     mean_dev: float = float("nan")
     seconds: float = 0.0
@@ -191,14 +200,21 @@ class Report:
         if self.mesh_volume and self.step_volume:
             dv = 100.0 * (self.step_volume - self.mesh_volume) / self.mesh_volume
             lines.append(f"Volume: mesh {self.mesh_volume:.2f} mm³, STEP {self.step_volume:.2f} mm³ ({dv:+.3f}%)")
+        if self.volume_note:
+            lines.append(f"  Volume check: {self.volume_note}")
         if not math.isnan(self.max_dev):
             lines.append(f"Deviation from mesh: mean {self.mean_dev:.4f} mm, max {self.max_dev:.4f} mm")
-            # 10x: below that, a coarse mesh's own chord sag against true round faces explains it
-            if self.tol > 0 and self.max_dev > 10 * self.tol and self.worst_at:
-                x, y, z = self.worst_at
-                lines.append(f"  Note: in one place the STEP is {self.max_dev / self.tol:.0f} times the tolerance away from "
-                             f"the mesh, near x {x:.1f}, y {y:.1f}, z {z:.1f} mm. A small feature there (a narrow "
-                             "groove, a sharp inside corner) may have been bridged: check that spot in the preview.")
+            # (0.11.8) 5x (was 10x): below that, a coarse mesh's own chord sag against true round faces explains it. Over
+            # 13 test parts the worst legitimate result was 2.3x; real failures were 5.2x (a threaded rod, all of it facets),
+            # 12x (a cone) and 16x (a knob from Staged)
+            if self.tol > 0 and self.max_dev > 5 * self.tol:
+                where = ""
+                if self.worst_at:
+                    x, y, z = self.worst_at
+                    where = f", near x {x:.1f}, y {y:.1f}, z {z:.1f} mm"
+                lines.append(f"  Note: at its worst the STEP is {self.max_dev / self.tol:.1f} times the tolerance away from "
+                             f"the mesh{where}. A small feature there (a narrow groove, a sharp inside corner) may have "
+                             "been bridged, or a whole surface (a thread, a cone) fitted loosely: check it in the preview.")
         lines.append(f"Time: {self.seconds:.1f} s" + (f"   (route: {self.route})" if self.route else ""))
         return "\n".join(lines)
 
@@ -369,7 +385,7 @@ def load_mesh(path, prm: Params, log):
 
 
 def _load_mesh(path, prm: Params, log):
-    m = trimesh.load(path, force="mesh", process=True)
+    m = meshnp.load_mesh(path)          # (0.11.5, TODO A4) a binary STL straight into arrays: a third less peak memory
     if not isinstance(m, trimesh.Trimesh) or len(m.faces) == 0:
         raise ValueError("No triangles found in the file")
     log(f"Loaded {len(m.faces)} triangles, {len(m.vertices)} vertices")
@@ -430,14 +446,23 @@ def plain_reduce(m, target, log, max_move=None):
     except ImportError:
         return None
     t0 = time.time()
+    meshnp.silent(log, "Reducing the mesh (pyfqmr)", len(m.faces))
     s = pyfqmr.Simplify()
     s.setMesh(np.asarray(m.vertices, np.float64), np.asarray(m.faces, np.int32))
     s.simplify_mesh(target_count=int(target), aggressiveness=5, preserve_border=True, verbose=False)
     v, f, _ = s.getMesh()
     if len(f) < 4:
         return None
-    r = trimesh.Trimesh(np.asarray(v, np.float64), np.asarray(f, np.int64), process=True)
-    if m.is_watertight and not r.is_watertight:
+    # (0.11.5, TODO A2) no process=True merge: it joined vertices pyfqmr had left close together and opened noisy
+    # reductions. Doubled faces dropped (both copies), vertices joined only where float32 makes them one spot
+    V, F = meshnp.clean_reduced(v, f)
+    r = trimesh.Trimesh(V, F, process=False)
+    # (0.11.5, TODO A4) on the arrays: m.is_watertight built edge caches on the full mesh (hundreds of MB on a scan)
+    was_closed = meshnp.closed(m.vertices, m.faces, weld=False, wound=False)
+    if was_closed and not meshnp.closed(V, F, weld=False):
+        # the old way, kept as a second try (it closed some cases on its own)
+        r = trimesh.Trimesh(np.asarray(v, np.float64), np.asarray(f, np.int64), process=True)
+    if was_closed and not r.is_watertight:
         # (0.11.3) a noisy mesh leaves a few stray non-manifold edges when it is reduced (16 of them in
         # 150,000 triangles on the test scan): cut those triangles and close what that opens
         from tostep.plugins.mesh2step import scanclean
@@ -508,6 +533,8 @@ def scan_prep(m, prm, scan_cleaned, log):
             log("Looks like a 3D scan: " + a["why"] + ". Treated as one (the scan rules; choose 'It's CAD' to "
                 "convert it as it is).")
     if noisy:
+        if dense:
+            _drop_caches(m)          # (0.11.5, A4) the scan test's caches, before the denoise builds its own
         v0 = np.array(m.vertices)
         trimesh.smoothing.filter_taubin(m, iterations=3)
         move = np.linalg.norm(np.asarray(m.vertices) - v0, axis=1)
@@ -515,6 +542,10 @@ def scan_prep(m, prm, scan_cleaned, log):
             f"{float(np.percentile(move, 99)):.3f} mm for 99 % of them; set 'Denoise iterations' to change it, "
             "or 'Scan clean-up' to off)")
     if noisy and dense:
+        # (0.11.5, TODO A4) the scan tests above left trimesh's caches (edges, adjacency, normals...) on this mesh:
+        # 2.4 GB on a 2.6 M-triangle scan whose own arrays are 100 MB, all held through the reduction, which is where
+        # the whole conversion peaked. The reduction needs none of them
+        _drop_caches(m)
         # (0.11.4) only a scan: on a clean dense CAD mesh this plain reduction ran before the feature-keeping one
         # and turned a 786,000-triangle box (6 faces on 0.11.1) into 11 faces; the golden/dense-box check found it
         for target in (SCAN_PREREDUCE, 2 * SCAN_PREREDUCE):
@@ -529,6 +560,16 @@ def scan_prep(m, prm, scan_cleaned, log):
     if noisy:
         m.metadata["scan_noisy"] = True
     return m
+
+
+def _drop_caches(m):
+    """(0.11.5) Forget trimesh's cached properties of a big mesh (they are rebuilt if asked for again)."""
+    import gc
+    try:
+        m._cache.clear()
+    except AttributeError:
+        pass
+    gc.collect()
 
 
 def _pins(m):
@@ -582,19 +623,26 @@ def reduce_within(m, max_err, log, min_tris=30000):
     was_closed = m.is_watertight
     S0, _ = trimesh.sample.sample_surface(m, 6000, seed=1)
     best = None
+    opened = 0
     for frac in (0.5, 0.25, 0.125, 0.0625):
         target = int(len(m.faces) * frac)
         if target < 8000:
             break
+        meshnp.silent(log, f"Guesstimate: reducing to {target:,} triangles (pyfqmr)", len(m.faces))
         s = pyfqmr.Simplify()
         s.setMesh(np.asarray(m.vertices, np.float64), np.asarray(m.faces, np.int32))
         s.simplify_mesh(target_count=target, aggressiveness=5, preserve_border=True, verbose=False)
         v, f, _ = s.getMesh()
         if len(f) < 4:
             break
-        r = trimesh.Trimesh(np.asarray(v, np.float64), np.asarray(f, np.int64), process=True)
-        if was_closed and not r.is_watertight:
+        # (0.11.5, TODO A2) no process=True merge (it opened noisy reductions, and this loop then stopped at the
+        # first one that opened and kept the denser mesh: every later step slower). Doubled faces dropped,
+        # vertices joined only where float32 makes them one spot; closed checked on the arrays
+        V, F = meshnp.clean_reduced(v, f)
+        if was_closed and not meshnp.closed(V, F, weld=False):
+            opened += 1
             break
+        r = trimesh.Trimesh(V, F, process=False)
         _, d1, _ = trimesh.proximity.closest_point(r, S0)
         S1, _ = trimesh.sample.sample_surface(r, 6000, seed=2)
         _, d2, _ = trimesh.proximity.closest_point(m, S1)
@@ -602,6 +650,8 @@ def reduce_within(m, max_err, log, min_tris=30000):
         if err > max_err:
             break
         best = (r, err)
+    if opened:
+        log(f"Guesstimate: the next reduction did not stay closed, so the last closed one is kept")
     if best is None:
         return m
     r, err = best
@@ -690,6 +740,7 @@ def reduce_regions(ctx, prm, tol, log, min_tris=30000):
             S = S[rng.choice(len(S), 6000, replace=False)]
         return not len(S) or float(trimesh.proximity.closest_point(a, S)[1].max()) <= budget
 
+    meshnp.silent(log, f"Guesstimate: reducing {len(pieces):,} pieces one by one (pyfqmr)", ctx.nF)
     verts, faces, off = [], [], 0
     which = []                                   # per reduced triangle: index into `known`, or -1
     seam_m = ctx.seam_mask(prm, log)
@@ -917,6 +968,7 @@ def simplify_keep_features(ctx, label, planes, prm, tol, target, log):
     shaped = {r: f for r, f in groups.items() if kind[r] != "plane"}
     shaped_area = sum(ctx.area[f].sum() for f in shaped.values()) or 1.0
     budget = max(target - plane_est, int(0.25 * target))
+    meshnp.silent(log, f"Reducing {len(groups):,} regions one by one (pyfqmr)", ctx.nF)
     verts, faces, off = [], [], 0
     for r, fids in groups.items():
         sub_f = ctx.F[fids]
@@ -949,6 +1001,16 @@ def simplify_keep_features(ctx, label, planes, prm, tol, target, log):
     m.remove_unreferenced_vertices()
     m = _collapse_tiny_edges(m, prm, lambda *a: None)     # same clean-up a loaded mesh gets
     meshfix.fix_normals(m)
+    if not m.is_watertight:
+        # (0.11.5, TODO A2) second try without the process=True merge: doubled faces dropped (both copies), vertices
+        # joined only where float32 makes them one spot (pyfqmr leaves these on rough areas)
+        V2, F2 = meshnp.clean_reduced(uniq, inv.ravel()[F])
+        if meshnp.closed(V2, F2, weld=False):
+            m2 = _collapse_tiny_edges(trimesh.Trimesh(V2, F2, process=False), prm, lambda *a: None)
+            meshfix.fix_normals(m2)
+            if m2.is_watertight:
+                log("  (the reduction kept closed once doubled faces were dropped instead of merging close points)")
+                m = m2
     if not m.is_watertight:
         log("Feature-preserving reduction couldn't keep the mesh closed — reducing it plainly instead")
         return None
@@ -2253,6 +2315,27 @@ def _pts_array(pts):
     return arr
 
 
+def _arc_hugs(curve, P, tol, n=64):
+    """Does the curve stay within 1.5 x tol of the polyline P all along (not just at P's own points)?"""
+    try:
+        from OCP.GeomAdaptor import GeomAdaptor_Curve
+        c = GeomAdaptor_Curve(curve)
+        a, b = c.FirstParameter(), c.LastParameter()
+        Q = np.array([[c.Value(a + (b - a) * i / n).X(), c.Value(a + (b - a) * i / n).Y(), c.Value(a + (b - a) * i / n).Z()]
+                      for i in range(n + 1)])
+        A, B = P[:-1], P[1:]
+        AB = B - A
+        L2 = np.maximum((AB * AB).sum(1), 1e-18)
+        best = np.full(len(Q), np.inf)
+        for a_, ab, l2 in zip(A, AB, L2):
+            t = np.clip(((Q - a_) @ ab) / l2, 0.0, 1.0)
+            d = np.linalg.norm(Q - (a_ + np.outer(t, ab)), axis=1)
+            best = np.minimum(best, d)
+        return float(best.max()) <= 1.5 * tol
+    except Exception:
+        return True
+
+
 def _chain_curve(P, tol):
     """Fit a polyline with a line, circular arc, or B-spline. Returns (Geom_Curve, kind)."""
     n = len(P)
@@ -2285,14 +2368,22 @@ def _chain_curve(P, tol):
             if dev.max() <= 0.25 * tol and r < 1e4:
                 try:
                     arc = GC_MakeArcOfCircle(_gp(p0), _gp(pm), _gp(p1))
-                    if arc.IsDone():
+                    if arc.IsDone() and (n > 3 or _arc_hugs(arc.Value(), P, tol)):     # (0.11.8: 3 points say little)
                         return arc.Value(), "arc"
                 except Exception:
                     pass
     if n == 3:
         try:
-            return GC_MakeArcOfCircle(_gp(P[0]), _gp(P[1]), _gp(P[2])).Value(), "arc"
+            arc = GC_MakeArcOfCircle(_gp(P[0]), _gp(P[1]), _gp(P[2])).Value()
+            if _arc_hugs(arc, P, tol):
+                return arc, "arc"
         except Exception:
+            return GC_MakeSegment(_gp(p0), _gp(p1)).Value(), "line"
+        # (0.11.8) three points that are almost in line (a long straight wall edge with a tiny first step next to a
+        # fillet): the circle through them has a huge sag between the points. A plate with rounded corners and a
+        # hole came out with its top and bottom faces as facets because of one such edge (0.24 mm bulge)
+        off = (P - p0) - np.outer((P - p0) @ (d / L), d / L) if L > 1e-9 else np.zeros_like(P)
+        if L > 1e-9 and np.linalg.norm(off, axis=1).max() <= tol:
             return GC_MakeSegment(_gp(p0), _gp(p1)).Value(), "line"
     if n > 400:  # subsample long polylines (keep ends)
         idx = np.unique(np.r_[np.linspace(0, n - 1, 400).astype(int), n - 1])
@@ -3513,6 +3604,7 @@ def _join_or_sew(faces, tol, log):
                 return joined
     except Exception:  # noqa
         pass
+    meshnp.silent(log, "Sewing the faces into one shell (OpenCASCADE)", len(faces), "sew", "faces")
     shape, ns, no = _shells_to_solid(_sew(faces, tol), lambda *a: None)
     return shape
 
@@ -3787,6 +3879,7 @@ def _sealed(shape):
 def _safe_unify(shape, tol, log, protect=0, sealed=None):
     """Merge same-surface faces, but never at the cost of a watertight, valid solid.
     sealed: what _sealed(shape) gives, when the caller has just checked (saves a check)."""
+    meshnp.silent(log, "Merging faces that share one surface (OpenCASCADE)", _count_faces(shape), "unify", "faces")
     if not (_sealed(shape) if sealed is None else sealed):
         return _unify(shape, tol, protect=protect)   # was already open: merging can't make it worse
     merged = _unify(shape, tol, protect=protect)
@@ -3846,6 +3939,48 @@ def _heal_tiny_invalid(shape, tol, L=None, most=20):
         return sewn
     except Exception:  # noqa
         return None
+
+
+def _signed_volume(shape):
+    props = GProp_GProps()
+    _S(BRepGProp, "VolumeProperties")(shape, props)
+    return float(props.Mass())
+
+
+def volume_off(shape, mesh, tol):
+    """(0.11.7) Why the solid's volume cannot be right for this closed mesh, or "" when it can.
+
+    A solid that passes the geometry check can still be wrong: OpenCASCADE has returned "valid" solids holding 3 %
+    of the part, or more than all of it (seen in Unslice's joins), and a solid turned inside out has a negative
+    volume that a plain abs() hides. If every point of the STEP is within tol of the mesh, the volumes differ by at
+    most about tol x surface area; twice that, plus 0.2 % for the mesh's own chord sag on curves, is the limit. One
+    volume integral: well under a second even on a big part."""
+    vm = abs(float(mesh.volume))
+    if vm <= 0:
+        return ""
+    vs = _signed_volume(shape)
+    if vs < 0:
+        return f"the solid is inside out (volume {vs:.2f} mm³)"
+    lim = 2.0 * tol * float(mesh.area) + 0.002 * vm
+    if abs(vs - vm) > lim:
+        return (f"STEP {vs:.2f} mm³ against the mesh's {vm:.2f} mm³ ({100 * (vs - vm) / vm:+.2f} %; "
+                f"at most {100 * lim / vm:.2f} % fits within the tolerance)")
+    return ""
+
+
+def warn_volume(rep, shape, mesh, tol, log, mode="warn"):
+    """(0.11.8) The volume check for the engines that cannot fall back to the faceted solid (Quad patches, v2): warn only.
+    Sets rep.volume_note and logs; never raises."""
+    if mode == "off" or not getattr(rep, "is_solid", False) or not mesh.is_watertight:
+        return
+    try:
+        bad = volume_off(shape, mesh, tol)
+    except Exception:  # noqa  (a check is an extra)
+        return
+    if bad:
+        log(f"Volume check: {bad}")
+        log("  the STEP is kept, but check it before using it (Classic's 'fall back' volume guard gives the exact faceted solid)")
+        rep.volume_note = "volume check failed: " + bad
 
 
 def _volume(shape):
@@ -4295,6 +4430,11 @@ def _convert(in_path, out_path, prm, L) -> Report:
                 prm.plane_rule = "length"
                 L("  flat-face borders judged by edge length on this part")
         L.stage = "finding flat faces"
+        if prm.mode != "faceted":
+            from tostep.plugins.mesh2step import witness, cones, threads
+            witness.claim(ctx, prm, tol, L)
+            cones.claim(ctx, prm, tol, L)
+            threads.claim(ctx, prm, tol, L)
         label, planes = find_planes(ctx, prm, tol, L)
     snap_tol = tol
     if getattr(prm, "clean_vents", False) and hints is None and prm.mode != "faceted":
@@ -4313,6 +4453,11 @@ def _convert(in_path, out_path, prm, L) -> Report:
                 L("  (the mesh was reduced, so the file's face labels can't be used — detecting faces)")
             ctx = MeshCtx(small); ctx.t0 = t0     # the time budget counts from the start
             L.stage = "finding flat faces"
+            if prm.mode != "faceted":
+                from tostep.plugins.mesh2step import witness, cones, threads
+                witness.claim(ctx, prm, tol, L)
+                cones.claim(ctx, prm, tol, L)
+                threads.claim(ctx, prm, tol, L)
             label, planes = find_planes(ctx, prm, tol, L)
             snap_tol = tol
             if getattr(prm, "clean_vents", False):
@@ -4407,6 +4552,24 @@ def _convert(in_path, out_path, prm, L) -> Report:
         rep.n_primitives = rep.n_nurbs = 0; rep.n_faceted_regions = 1
         rep.is_solid = any(True for _ in _explore(shape, TopAbs_SOLID)) and _sealed(shape)
         ctx.final_regions = None
+    if prm.volume_guard != "off" and prm.mode != "faceted" and rep.is_solid and mesh_full.is_watertight:
+        bad = volume_off(shape, mesh_full, tol)
+        if bad:
+            L(f"Volume check: {bad}")
+            if prm.volume_guard == "fallback":
+                L("  volume guard is set to fall back: writing the exact faceted solid instead")
+                shape = _build_faceted(ctx, label, planes, tol, L, rep)
+                write_step(shape, out_path)
+                shape = read_step(out_path)
+                back = shape
+                rep.n_primitives = rep.n_nurbs = 0; rep.n_faceted_regions = 1
+                rep.is_solid = any(True for _ in _explore(shape, TopAbs_SOLID)) and _sealed(shape)
+                rep.volume_note = "fell back to the faceted solid (volume check)"
+                ctx.final_regions = None
+            else:
+                L("  the STEP is kept, but check it before using it (set the volume guard to 'fall back' to get the "
+                  "exact faceted solid instead)")
+                rep.volume_note = "volume check failed: " + bad
     rep.n_faces = _count_faces(shape)
     # a sealed shape has passed the geometry check already (_sealed ends with it)
     rep.is_valid = True if rep.is_solid else BRepCheck_Analyzer(shape).IsValid()
@@ -4453,6 +4616,7 @@ def _build_faceted(ctx, label, planes, tol, L, rep):
     comp = TopoDS_Compound(); b.MakeCompound(comp); b.Add(comp, shell)
     if not _S(BRep_Tool, "IsClosed")(shell):
         L("Shell has gaps — sewing…")
+        meshnp.silent(L, "Sewing the facets (OpenCASCADE)", len(faces), "sew", "faces")
         shape = _sew(faces, tol)
     else:
         shape = comp
@@ -4509,6 +4673,9 @@ def _layout_regions(ctx, graph, label, planes, tol, prm, L, max_area):
         ang = ctx.adj_angles()
         fmask = np.zeros(ctx.nF, bool); fmask[free] = True
         keep = fmask[ctx.adj[:, 0]] & fmask[ctx.adj[:, 1]] & (ang < prm.crease_angle) & ~ctx.seam_mask(prm, L)
+        wid = getattr(ctx, "witness_id", None)      # (0.11.5, witness.py) a witnessed cylinder is a component of its
+        if wid is not None and len(wid) == ctx.nF:  # own, even where a tangent round runs on from it
+            keep &= wid[ctx.adj[:, 0]] == wid[ctx.adj[:, 1]]
         G = coo_matrix((np.ones(keep.sum()), (ctx.adj[keep, 0], ctx.adj[keep, 1])), shape=(ctx.nF, ctx.nF))
         nc, comp = connected_components(G, directed=False)
         # scan-like meshes have crumpled/folded triangles whose edges look sharp: they cut
@@ -4550,7 +4717,22 @@ def _layout_regions(ctx, graph, label, planes, tol, prm, L, max_area):
         if kind == "facet":                    # the file says: keep this area as it is
             regions.append({"type": "facet", "faces": ids, "comp": ci})
             continue
-        prim = fit_primitive(ctx, ids, tol) if (prm.fit_primitives and kind != "free") else None
+        known_t = getattr(ctx, "known_threads", None)    # (0.11.9) EXPERIMENTAL thread handling (threads.py)
+        if known_t is not None and kind != "facet":
+            tf = ids[known_t[ids]]
+            if len(tf) >= 20:
+                regions.append({"type": "facet", "faces": tf, "comp": ci})
+                ids = np.setdiff1d(ids, tf)
+                if len(ids) == 0:
+                    continue
+        known_c = getattr(ctx, "known_cones", None)      # (0.11.8) EXPERIMENTAL cone recognition (cones.py)
+        mine_c = []
+        if known_c:
+            for f_c, p_c in known_c:
+                q_c = np.intersect1d(f_c, ids)
+                if len(q_c) >= 3:
+                    mine_c.append((q_c, p_c))
+        prim = fit_primitive(ctx, ids, tol) if (prm.fit_primitives and kind != "free" and not mine_c) else None
         if prim is None and kind in ("cyl", "sph") and prm.fit_primitives:
             prim = _labelled_prim(ctx, ids, kind, tol)
         if prim is not None:
@@ -4574,6 +4756,11 @@ def _layout_regions(ctx, graph, label, planes, tol, prm, L, max_area):
                 rev_area += float(ctx.area[p_ids].sum())
                 next_comp += 1
 
+        if mine_c:
+            rest = np.setdiff1d(rest, np.concatenate([q for q, _ in mine_c]))
+            take(mine_c)
+            if len(rest) == 0:
+                continue
         grow = float(prm.organic_tol or 0.0) / 6.0
         swept = prm.rough and prm.fit_primitives and len(ids) >= 40 and kind != "free"
         if swept:

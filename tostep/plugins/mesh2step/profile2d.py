@@ -62,6 +62,9 @@ class ProfileParams:
     heights: tuple | None = None   # loft: use these slice heights (mm along the axis) instead of picking
     max_slices: int = 15           # loft
     sensitivity: float = 0.02      # loft: lower = more slices
+    strict: bool = False          # (0.11.7) smooth outlines must follow the traced loop both ways (sharp corners
+    #                                kept); a loop that does not is kept as straight segments. Opt-in.
+    picker: str = "area"           # loft (0.11.5): "area" = pick_heights, "shape" = pick_heights_dp (Douglas-Peucker)
     scale: float = 1.0             # mesh units -> mm
 
 
@@ -166,6 +169,76 @@ def pick_heights(mesh, axis, max_slices=15, sensitivity=0.02, samples=200, margi
     if len(key) > max_slices:
         key = key[np.unique(np.linspace(0, len(key) - 1, max_slices).round().astype(int))]
     return np.sort(key) if len(key) >= 2 else np.array([H[0], H[-1]])
+
+
+DP_TOL = 0.02       # mm: how far (in sqrt(area) or centre) a straight run between two sections may miss a slice
+DP_CAP = 24         # most sections in one loft (the kernel's ThruSections fails well past this, ~160)
+
+
+def section_curve(mesh, axis, samples=200, margin=0.01):
+    """Sampled sections along the axis: heights and per height (sqrt(area), centre u, centre v), all in mm."""
+    drop = AXES[axis][0]
+    _, u, v = AXES[axis]
+    lo, hi = mesh.bounds[:, drop]
+    span = hi - lo
+    if span <= 0:
+        raise ValueError("The mesh has no extent along that axis")
+    lo, hi = lo + margin * span, hi - margin * span
+    hs = np.linspace(lo, hi, samples)
+    normal = np.zeros(3); normal[drop] = 1.0
+    secs = mesh.section_multiplane(plane_origin=np.zeros(3), plane_normal=normal, heights=hs)
+    H, X = [], []
+    for h, s in zip(hs, secs):
+        if s is None:
+            continue
+        try:
+            polys = list(s.polygons_full)
+        except Exception:
+            continue
+        a = sum(p.area for p in polys)
+        if a <= 0:
+            continue
+        c = sum((np.array(p.centroid.coords[0]) * p.area for p in polys), np.zeros(2)) / a
+        H.append(h); X.append((math.sqrt(a), c[0], c[1]))
+    return np.array(H), np.array(X).reshape(-1, 3)
+
+
+def _dp_pick(H, X, tol, cap):
+    """Douglas-Peucker in height on the section curve, greediest split first, until every sample is within tol of
+    the straight run between its neighbouring picks or `cap` picks are reached. Returns indices into H."""
+    import heapq
+    def worst(i, j):
+        if j - i < 2:
+            return 0.0, -1
+        t = ((H[i + 1:j] - H[i]) / (H[j] - H[i]))[:, None]
+        e = np.abs(X[i + 1:j] - (X[i] + t * (X[j] - X[i]))).max(1)
+        k = int(np.argmax(e))
+        return float(e[k]), i + 1 + k
+    keep = {0, len(H) - 1}
+    e, k = worst(0, len(H) - 1)
+    heap = [(-e, 0, len(H) - 1, k)]
+    while heap and len(keep) < cap:
+        ne, i, j, k = heapq.heappop(heap)
+        if -ne <= tol or k < 0:
+            break
+        keep.add(k)
+        for a, b in ((i, k), (k, j)):
+            e, kk = worst(a, b)
+            if kk >= 0:
+                heapq.heappush(heap, (-e, a, b, kk))
+    return np.array(sorted(keep))
+
+
+def pick_heights_dp(mesh, axis, tol=DP_TOL, cap=DP_CAP, samples=200, margin=0.01):
+    """(0.11.5, TODO C2) Sections where the outline stops changing in a straight line: Douglas-Peucker on
+    (sqrt(area), centre) against height. A straight-sided run (a cone, a prism) needs only its two ends; a dome or
+    a fillet gets sections where it bends."""
+    H, X = section_curve(mesh, axis, samples, margin)
+    if len(H) < 3:
+        drop = AXES[axis][0]
+        lo, hi = mesh.bounds[:, drop]
+        return np.array([lo + margin * (hi - lo), hi - margin * (hi - lo)])
+    return H[_dp_pick(H, X, tol, cap)]
 
 
 # ---------------------------------------------------------------- solids
@@ -523,6 +596,69 @@ def _segment_loop(full, tol, corner_deg=25.0, factor=5.0):
     return pieces, int(corner.sum())
 
 
+def _wire_samples(axis, wire, tol):
+    """The wire as 2D polylines (one per edge): lines by their ends, curves sampled until their own chords sag
+    under tol / 20."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.GCPnts import GCPnts_QuasiUniformDeflection
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.TopoDS import TopoDS
+    drop, u, v = AXES[axis]
+    segs = []
+    ex = TopExp_Explorer(wire, TopAbs_EDGE)
+    while ex.More():
+        e = TopoDS.Edge_s(ex.Current()) if hasattr(TopoDS, "Edge_s") else TopoDS.Edge(ex.Current())
+        c = BRepAdaptor_Curve(e)
+        if c.GetType().name.endswith("Line"):
+            pts = [c.Value(c.FirstParameter()), c.Value(c.LastParameter())]
+        else:
+            qd = GCPnts_QuasiUniformDeflection(c, max(tol / 20.0, 1e-5))
+            if qd.IsDone() and qd.NbPoints() >= 2:
+                pts = [qd.Value(i) for i in range(1, qd.NbPoints() + 1)]
+            else:
+                pts = [c.Value(x) for x in np.linspace(c.FirstParameter(), c.LastParameter(), 400)]
+        segs.append(np.array([[(q.X(), q.Y(), q.Z())[u], (q.X(), q.Y(), q.Z())[v]] for q in pts]))
+        ex.Next()
+    return segs
+
+
+def wire_follows(axis, wire, ref, tol, corner_deg=30.0):
+    """(0.11.7) How far a smooth wire strays from the traced loop it was built for, as the worst excess over what is
+    allowed, in mm (0.0 = within; > 0 = by that much too far). `ref` is the traced loop (2D points, closed).
+
+    Three checks, all against the finished wire (each piece is also checked as it is fitted, but an arc's own check
+    lets a chord's middle sit 5 % of the radius off: right for a true circle, wrong where the run hides a sharp corner;
+    an embossed numeral came out 0.33 mm off with a 0.035 mm tolerance in Unslice):
+      * every traced point within tol of the wire (the traced points lie on the real outline);
+      * the middle of every traced chord within tol + its own chord sag of the wire. The sag is L x theta / 8 from the
+        turn at its ends (a circle's chord L with turn theta sags L^2 / 8R = L theta / 8); a turn over `corner_deg` is a
+        corner, which bends nothing: a straight side between two corners is allowed no sag;
+      * every wire sample within tol + the largest chord sag of the traced loop (the wire must not overshoot).
+    Cheap: shapely distance queries, a few milliseconds per loop."""
+    import shapely
+    ref = np.asarray(ref, float)
+    segs = _wire_samples(axis, wire, tol)
+    if not segs or len(ref) < 3:
+        return float("inf")
+    cur = shapely.MultiLineString([shapely.LineString(q) for q in segs])
+    nxt = np.roll(ref, -1, axis=0)
+    prv = np.roll(ref, 1, axis=0)
+    a_in, a_out = ref - prv, nxt - ref
+    ang = np.arctan2(np.abs(a_in[:, 0] * a_out[:, 1] - a_in[:, 1] * a_out[:, 0]), (a_in * a_out).sum(1))
+    smooth = np.where(ang < np.radians(corner_deg), ang, np.nan)       # corners bend nothing
+    both = np.vstack([smooth, np.roll(smooth, -1)])
+    th = np.where(np.isnan(both).all(0), 0.0, np.nanmin(np.where(np.isnan(both), np.inf, both), axis=0))
+    #                                     the gentler end of each chord; two corners: a straight side, no sag
+    L = np.linalg.norm(nxt - ref, axis=1)
+    sag = L * th / 8.0
+    d_pts = shapely.distance(cur, shapely.points(ref)) - tol
+    d_mid = shapely.distance(cur, shapely.points(0.5 * (ref + nxt))) - (tol + 1.2 * sag)
+    pol = shapely.linestrings(np.vstack([ref, ref[:1]]))
+    d_back = shapely.distance(pol, shapely.points(np.vstack(segs))) - (tol + 1.2 * float(sag.max(initial=0.0)))
+    return float(max(d_pts.max(), d_mid.max(), d_back.max(), 0.0))
+
+
 def _smooth_wire(axis, dense, h, tol, notes):
     """Closed wire of lines / arcs / circles / ellipses / splines for one traced loop, or None
     (the caller then falls back to straight segments)."""
@@ -608,7 +744,7 @@ def _smooth_wire(axis, dense, h, tol, notes):
     return w
 
 
-def _face(axis, ol, h, tol, dense=None, smooth=False, notes=None):
+def _face(axis, ol, h, tol, dense=None, smooth=False, notes=None, strict=False):
     drop = AXES[axis][0]
     d = [0.0, 0.0, 0.0]; d[drop] = 1.0
     pln = gp_Pln(_p3(axis, (0, 0), h), gp_Dir(*d))
@@ -620,6 +756,17 @@ def _face(axis, ol, h, tol, dense=None, smooth=False, notes=None):
                 w = _smooth_wire(axis, dn, h, tol, got)
             except Exception:
                 w = None
+            if w is not None and strict:
+                ref = _clean_loop(dn)
+                try:
+                    over = wire_follows(axis, w, ref, tol)
+                except Exception:  # noqa
+                    over = float("inf")
+                if over > 0.0:
+                    if notes is not None:
+                        notes.append(f"{name}: smooth fit {over:.3f} mm further from the traced outline than allowed "
+                                     f"(a corner rounded off?) → kept as {len(pts)} straight segments")
+                    return _wire(axis, pts, h, tol, dn)[0]
             if w is not None:
                 if notes is not None:
                     notes.append(f"{name}: {len(_clean_loop(dn))} traced points → {got[-1] if got else 'smoothed'}")
@@ -639,22 +786,38 @@ def _face(axis, ol, h, tol, dense=None, smooth=False, notes=None):
         span = float(np.ptp(np.asarray(hole, float), axis=0).max())
         return dense.holes[j] if np.linalg.norm(np.asarray(dense.holes[j], float).mean(0) - c) <= 0.25 * span + tol else None
 
-    w = loop_wire(ol.outer, dense.outer if dense else None, "outline")
+    w = _orient(pln, loop_wire(ol.outer, dense.outer if dense else None, "outline"), hole=False)
     mf = BRepBuilderAPI_MakeFace(pln, w, True)
     for i, hole in enumerate(ol.holes):
         hw = loop_wire(hole, dense_hole(i, hole), f"hole {i + 1}")
-        mf.Add(hw)
-    sf = ShapeFix_Face(mf.Face())        # fixes loop orientation (outer vs holes)
+        mf.Add(_orient(pln, hw, hole=True))
+    sf = ShapeFix_Face(mf.Face())
     sf.Perform()
     return sf.Face()
 
 
-def extrude(outlines, axis, h0, height, tol, dense=None, smooth=False, notes=None):
+def _orient(pln, wire, hole):
+    """(0.11.5) The wire turned the way its role needs. Found while building the slab route: every hole came out
+    wound like an outline (ShapeFix_Face did not turn it), so a face with holes measured the outline's area PLUS
+    the holes', failed the geometry check, and an extruded part with holes was invalid (its volume counted each
+    hole as material). A face made from the wire alone contains the point at infinity exactly when the wire runs
+    the way a hole runs."""
+    from OCP.IntTools import IntTools_FClass2d
+    from OCP.TopAbs import TopAbs_IN
+    try:
+        f = BRepBuilderAPI_MakeFace(pln, wire, True).Face()
+        is_hole = IntTools_FClass2d(f, 1e-7).PerformInfinitePoint() == TopAbs_IN
+    except Exception:  # noqa  (leave it as it was)
+        return wire
+    return wire if is_hole == hole else core._cast("Wire", wire.Reversed())
+
+
+def extrude(outlines, axis, h0, height, tol, dense=None, smooth=False, notes=None, strict=False):
     drop = AXES[axis][0]
     d = [0.0, 0.0, 0.0]; d[drop] = height
     b = BRep_Builder(); comp = TopoDS_Compound(); b.MakeCompound(comp)
     for i, ol in enumerate(outlines):
-        f = _face(axis, ol, h0, tol, dense[i] if dense and i < len(dense) else None, smooth, notes)
+        f = _face(axis, ol, h0, tol, dense[i] if dense and i < len(dense) else None, smooth, notes, strict)
         b.Add(comp, BRepPrimAPI_MakePrism(f, gp_Vec(*d)).Shape())
     return comp
 
@@ -699,6 +862,10 @@ def trace(mesh, pp: ProfileParams, tol, log=lambda s: None):
     if pp.mode == "loft":
         if pp.heights:
             hs = sorted({min(max(float(h), float(lo)), float(hi)) for h in pp.heights})
+        elif pp.picker == "shape":
+            hs = pick_heights_dp(mesh, axis)
+            log(f"Section picker: shape (Douglas-Peucker on size and centre, {DP_TOL:g} mm, at most {DP_CAP}): "
+                f"{len(hs)} section(s)")
         else:
             hs = pick_heights(mesh, axis, pp.max_slices, pp.sensitivity)
         secs, keep = [], []
@@ -762,7 +929,7 @@ def convert(in_path, out_path, pp: ProfileParams, log=None, progress=None):
           f"{sum(len(o.holes) for o in ol)} hole(s); extruding {height:.3f} mm along {axis}"
           + (" (half each way)" if pp.symmetric else ""))
         notes = []
-        shape = extrude(ol, axis, start, height, tol, dense[0], pp.smooth, notes)
+        shape = extrude(ol, axis, start, height, tol, dense[0], pp.smooth, notes, pp.strict)
         if pp.smooth:
             fx0 = ShapeFix_Shape(shape); fx0.Perform()
             if not BRepCheck_Analyzer(fx0.Shape()).IsValid():

@@ -274,3 +274,17 @@ def claim_lathe_first(ctx, tol, log):
     # gave cleaner faces than carrying the whole-mesh fit through.
     ctx.claimed = claimed
     return claimed
+
+
+def looks_turned(mesh, max_triangles=400_000):
+    """(True, reason) when the Ladder would route this mesh as a turned (lathe) part; else (False, "").
+    The page's question for turn_mode, and the check behind turn_mode = experimental. Never raises."""
+    try:
+        if len(mesh.faces) > max_triangles:
+            return False, ""
+        from tostep.plugins.mesh2step import classic
+        ctx = classic.MeshCtx(mesh)
+        r, why = route(signals(ctx))
+        return (r == "lathe"), (why if r == "lathe" else "")
+    except Exception:  # noqa  (a question is an extra)
+        return False, ""
