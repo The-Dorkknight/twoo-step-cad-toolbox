@@ -143,11 +143,13 @@ SolidCraft**, only against a stand-in that follows its documented protocol.
 
 ## Research paper
 
-**Solid evidence** (version 1.0) · [PDF](paper/SOLID_EVIDENCE.pdf)
+**[Solid evidence: A defensive publication of how EVERYTHING to solid (formerly STL2STEP) turns triangle meshes into CAD solids, with all the free research behind it](paper/PAPER.md)** (version 1.0, first published 23 October 2026) · [PDF](paper/SOLID_EVIDENCE.pdf)
+
+EVERYTHING to solid is a free (non-commercial), offline program that turns an STL mesh, which is a bag of triangles, into a STEP solid, which is the kind of file a CAD program can edit: true planes, cylinders, spheres, surfaces of revolution and smooth NURBS patches, closed into one watertight body. This paper puts every method the program uses, with its parameters and its variants, into the…
 
 The paper's text and figures: [CC BY-SA 4.0](paper/LICENSE.md)
 
-**How to cite:** Unknown (n.d.). *Solid evidence.* Version 1.0.
+**How to cite:** Unknown (2026). *Solid evidence: A defensive publication of how EVERYTHING to solid (formerly STL2STEP) turns triangle meshes into CAD solids, with all the free research behind it.* Version 1.0, 23 October 2026.
 
 ## Licence
 Copyright Matthew Armstrong. **PolyForm Noncommercial License 1.0.0** — source-available, *not* open source (not OSI-approved); GitHub shows the licence as "Other".
