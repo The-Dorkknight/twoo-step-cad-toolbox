@@ -141,6 +141,14 @@ SolidCraft**, only against a stand-in that follows its documented protocol.
 - A plain 96-sided cylinder converted with the default Classic engine used to stay 98 flat strips; since 0.11.5 the cylinder witness (round walls found from cross-sections) makes it 3 true faces, as Standard and Quick already did. A round wall that blends smoothly into a fillet is still left to the old search ([CYLINDER_WITNESS.md](docs/research/CYLINDER_WITNESS.md)).
 - The result is a solid of surfaces, not an editable feature history (no sketches / extrudes).
 
+## Research paper
+
+**Solid evidence** (version 1.0) · [PDF](paper/SOLID_EVIDENCE.pdf)
+
+The paper's text and figures: [CC BY-SA 4.0](paper/LICENSE.md)
+
+**How to cite:** Unknown (n.d.). *Solid evidence.* Version 1.0.
+
 ## Licence
 Copyright Matthew Armstrong. **PolyForm Noncommercial License 1.0.0** — source-available, *not* open source (not OSI-approved); GitHub shows the licence as "Other".
 - You may use, modify and share it for **non-commercial** purposes. Anyone you share it with must get the licence and the Required Notice.
