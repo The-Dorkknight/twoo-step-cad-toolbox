@@ -6,7 +6,18 @@
   <div class="row" id="sc-recent" style="margin-top:8px"></div>
   <div class="drop" id="d-scad" style="margin-top:10px;padding:14px"><b>Or drop a .scad / .csg here</b> <span class="hint">(a dropped file has no libraries beside it and no live link)</span></div>
   <div class="row"><span id="sc-chosen" class="hide"><b id="sc-name"></b> <span class="hint" id="sc-wpath"></span> <button class="btn2" id="sc-open" onclick="scOpenIn()">Open in OpenSCAD</button></span></div>
+  <p class="hint hide" id="sc-rel" style="margin:10px 0 0;line-height:1.7"></p>
+  <label class="hint" title="Looks at the model's use&lt;&gt; and include&lt;&gt; lines and at nearby .scad files, so a model that depends on others (a strip that needs the pins) finds them"><input type="checkbox" id="sc-related" checked> Find the other .scad files this model needs</label>
   <p class="hint" id="sc-os" style="margin:10px 0 0"></p>
+  <div class="card hide" id="sc-ask" style="margin:10px 0 0;border:1px dashed var(--line)">
+   <p style="margin:0 0 8px"><b>OpenSCAD isn't where the app can see it.</b> Easiest fix: put <span id="sc-askwhat">OpenSCAD</span> in the Twoo STEP folder (anywhere inside it will do):</p>
+   <p class="hint" style="margin:0 0 8px"><code id="sc-askfolder"></code></p>
+   <div class="row" style="margin:0"><button class="btn2" onclick="scOpenAppFolder()">Open the Twoo STEP folder</button><button class="btn" onclick="scIHaveIt()">I have it</button></div>
+   <p class="hint" id="sc-askres" style="margin:8px 0 0"></p>
+   <p style="margin:12px 0 6px"><b>Or let this app get OpenSCAD for you:</b></p>
+   <div id="sc-inst" style="display:grid;gap:6px"></div>
+   <pre id="sc-instlog" class="hide" style="max-height:140px;overflow:auto;margin:8px 0 0;font-size:.8em"></pre>
+  </div>
   <div class="row hide" id="sc-oscfg"><input type="text" id="sc-ospath" placeholder="Location of OpenSCAD (program or AppImage)" style="flex:1;min-width:240px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);font:inherit"><button class="btn2" onclick="scSaveOs()">Use this</button><button class="btn2" onclick="scFindOs()">Look again</button></div>
  </div>
  <div class="card hide" id="sc-pcard"><h2>Parameters</h2>

@@ -1,13 +1,15 @@
 <!-- Required Notice: Copyright Matthew Armstrong (https://github.com/The-Dorkknight) -->
 <!-- Licensed under the PolyForm Noncommercial License 1.0.0. No warranty. -->
 
-# Handover: where the project stands (1 December 2026, 0.12.0-wip)
+# Handover: where the project stands (4 December 2026, 0.12.2-wip)
 
 Written at the end of a long working session so the next one can start from this file instead of the chat.
 What to build next: [TODO.md](../TODO.md). Everything below is in the CHANGELOG and the research notes in more detail.
 
 ## Version and checks
 
+* **0.12.2-wip** (4 Dec 2026): OpenSCAD install options + AppImage extract-and-run + `scan_related` (OPENSCAD_SETUP.md). Needs a real-machine check on Linux/Mac.
+* **0.12.1-wip** (3 Dec 2026): OpenSCAD "I have it" prompt + folder search (`scad2step_core.search_folder`, `app_folder`; bridge/web/tab). Untested on a real Mac/Windows.
 * **0.12.0-wip** (1 Dec 2026): new plug-in `cad2step` (`tostep/plugins/cad2step/`, CAD_FORMATS.md): IGES, BREP, STEP re-save, .stpz/.gz to a clean
   STEP solid. Open: real-world IGES samples, colours/assemblies, a drop of IGES on the Convert tab.
 * **0.11.9-wip** (1 Dec 2026): the experimental set (`docs/research/EXPERIMENTAL_SET.md`): `thread_mode` (`threads.py`), `turn_mode`

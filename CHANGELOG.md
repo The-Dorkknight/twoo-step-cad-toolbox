@@ -1,7 +1,26 @@
 # Changelog
 
 Newest first. The release notes are cut from the section whose heading starts with the version number
-(`## 0.12.0-wip — CAD to STEP: IGES, BREP and wrapped STEP files
+(`## 0.12.2-wip — OpenSCAD: install it, make an AppImage start, find the other .scad files a model needs
+
+Research note: `docs/research/OPENSCAD_SETUP.md`.
+
+- **AppImage that would not start (Linux):** every OpenSCAD run now sets `APPIMAGE_EXTRACT_AND_RUN=1` (no FUSE needed); a missing execute bit is fixed; a failure says why in one sentence; pointing at a folder searches inside it.
+- **Install buttons** on the "OpenSCAD isn't where the app can see it" prompt: Flatpak for me only, AppImage into the Twoo STEP folder (both no password), system package through pkexec (the system asks for the admin password, this app never sees it; not offered on immutable Linux), Homebrew, winget, or just open the download page.
+- **Models that need other models:** `use`/`include` chains are followed (strip_easy → strip → pins), missing ones are looked for nearby, and files that define modules the model calls without `use` are loaded automatically. The page lists found and missing files; several files can be dropped together; the model is picked as the one nothing else uses. Switch: "Find the other .scad files this model needs" (on by default).
+- Tests: `tests/test_scad_related.py` (9). Not tested with a real OpenSCAD (none reachable here).
+
+## 0.12.1-wip — OpenSCAD: find it, or be told where to put it (all platforms)
+
+- When OpenSCAD can't be seen, the SCAD tab now shows a prompt: put OpenSCAD in the Twoo STEP folder (anywhere inside it), with an
+  **Open the Twoo STEP folder** button and an **I have it** button. "I have it" searches that folder and every folder below it
+  (an `OpenSCAD*.app` on a Mac, `openscad.com`/`openscad.exe` on Windows, an `OpenSCAD*.AppImage` or `openscad` on Linux), only accepts a copy
+  that really starts, and remembers it. It explains what it found otherwise (an installer .dmg, a zip still packed, a copy that won't start).
+- Mac: also looks in Downloads/Desktop, Homebrew (`/opt/homebrew`, `/usr/local`) and asks Spotlight; "Open in OpenSCAD" uses `open -a`.
+  If macOS blocks a downloaded app the prompt says how to allow it (right-click, Open). The app does not strip macOS's quarantine flag itself.
+- Tests: 3 more in `tests/test_cad2step.py`. Not tested on a real Mac or Windows PC (no machine here): the Mac paths follow OpenSCAD's own layout.
+
+## 0.12.0-wip — CAD to STEP: IGES, BREP and wrapped STEP files
 
 Built and tested 1 December 2026. Research note: `docs/research/CAD_FORMATS.md`.
 

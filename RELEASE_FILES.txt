@@ -111,6 +111,7 @@ docs/research/LOFT_PICKER.md
 docs/research/MACHINE_VISION.md
 docs/research/NATIVE.md
 docs/research/OPENCASCADE_CLASHES.md
+docs/research/OPENSCAD_SETUP.md
 docs/research/OUTSTANDING_FIXES.md
 docs/research/PLUGIN_SYSTEM.md
 docs/research/POTATO.md
@@ -256,6 +257,7 @@ tests/test_release_list.py
 tests/test_repeatable.py
 tests/test_runaway_mesh.py
 tests/test_scad_cavities.py
+tests/test_scad_related.py
 tests/test_scan_cleanup.py
 tests/test_scan_edges.py
 tests/test_seams.py

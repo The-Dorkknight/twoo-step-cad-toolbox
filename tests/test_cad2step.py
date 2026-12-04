@@ -70,3 +70,34 @@ def test_plugin_is_registered():
     from tostep.core import registry
     p = registry.discover().get("cad2step")
     assert p is not None and ".igs" in p.m.inputs
+
+
+# ---- OpenSCAD folder search (0.12.1): the "I have it" button
+def test_openscad_search_finds_a_deep_copy_and_ignores_junk(tmp_path, monkeypatch):
+    from tostep.plugins.scad2step import scad2step_core as c
+    monkeypatch.setattr(c, "save_settings", lambda **kw: None)       # never touch the real settings file
+    deep = tmp_path / "a" / "b" / "c"
+    deep.mkdir(parents=True)
+    assert c.search_folder(str(tmp_path))["found"] is False
+    (deep / "openscad.txt").write_text("not a program")
+    assert c.search_folder(str(tmp_path))["found"] is False
+    exe = deep / "OpenSCAD-2021.01.x86_64.AppImage"
+    exe.write_text('#!/bin/sh\necho "OpenSCAD version 2021.01"\n')   # arrives without its x bit, as from a zip
+    import sys
+    if not sys.platform.startswith(("win", "darwin")):
+        r = c.search_folder(str(tmp_path))
+        assert r["found"] and r["path"] == str(exe)
+
+
+def test_openscad_search_does_not_walk_into_app_bundles(tmp_path, monkeypatch):
+    from tostep.plugins.scad2step import scad2step_core as c
+    monkeypatch.setattr(c, "save_settings", lambda **kw: None)
+    inner = tmp_path / "Other.app" / "Contents" / "MacOS"
+    inner.mkdir(parents=True)
+    (inner / "openscad").write_text('#!/bin/sh\necho "OpenSCAD version 1"\n')
+    assert c.search_folder(str(tmp_path))["found"] is False
+
+
+def test_app_folder_is_the_one_with_run_tostep():
+    from tostep.plugins.scad2step import scad2step_core as c
+    assert os.path.exists(os.path.join(c.app_folder(), "run_tostep.py"))

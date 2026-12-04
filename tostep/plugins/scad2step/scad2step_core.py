@@ -219,6 +219,7 @@ class ScadParams:
     openscad: str = ""              # path to OpenSCAD ("" = find it)
     timeout: float = 900.0          # seconds for each OpenSCAD run
     fuzzy: float = 1e-5             # mm, boolean fuzzy tolerance
+    find_related: bool = True       # look for the other .scad files the model needs (use/include, and nearby files it calls)
 
 
 @dataclass
@@ -274,6 +275,11 @@ class _NeedMesh(Exception):
 
 
 # ====================================================================== finding OpenSCAD
+# An AppImage needs FUSE, which many Linux installs lack (and it fails silently). This switch makes it unpack itself
+# and run instead; a normal OpenSCAD ignores it.
+os.environ.setdefault("APPIMAGE_EXTRACT_AND_RUN", "1")
+
+
 def _settings_path():
     here = os.path.dirname(os.path.abspath(__file__))
     return os.path.join(os.path.dirname(here), "settings.json")
@@ -300,12 +306,36 @@ def save_settings(**kw):
 
 
 def _works(cmd):
+    return why_not(cmd) == ""
+
+
+def why_not(cmd):
+    """'' when this command runs OpenSCAD; otherwise one plain sentence about why not."""
+    if not cmd or (cmd[0] != "flatpak" and not os.path.exists(cmd[0])):
+        return "That location doesn't exist."
+    if cmd[0] != "flatpak" and not sys.platform.startswith("win") and not os.path.isdir(cmd[0]) \
+            and not os.access(cmd[0], os.X_OK):
+        try:
+            os.chmod(cmd[0], os.stat(cmd[0]).st_mode | 0o111)           # an AppImage from a zip has lost its x bit
+        except Exception:
+            return "That file isn't allowed to run (no execute permission, and it can't be changed)."
     try:
-        r = subprocess.run(cmd + ["--version"], capture_output=True, text=True, timeout=60,
-                           **_nowindow())
-        return "openscad" in (r.stdout + r.stderr).lower()
-    except Exception:
-        return False
+        r = subprocess.run(list(cmd) + ["--version"], capture_output=True, text=True, timeout=120, **_nowindow())
+    except subprocess.TimeoutExpired:
+        return "It took too long to start (over 2 minutes)."
+    except OSError as e:
+        return f"It could not be started ({e.strerror or e})."
+    out = (r.stdout or "") + (r.stderr or "")
+    if "openscad" in out.lower():
+        return ""
+    low = out.lower()
+    if "fuse" in low:
+        return "This AppImage needs FUSE, which is missing here; the app asks it to unpack itself instead, but that failed too."
+    if "exec format" in low or "cannot execute binary" in low:
+        return "That program is for a different kind of computer (Intel/ARM, 32/64-bit)."
+    if "error while loading shared libraries" in low or "no such file" in low:
+        return "It is missing a system library: " + out.strip().splitlines()[0][:160]
+    return "It started but it isn't OpenSCAD" + (": " + out.strip().splitlines()[0][:120] if out.strip() else ".")
 
 
 def _nowindow():
@@ -335,8 +365,20 @@ def find_openscad(hint=""):
             cands.append([p])
     home = os.path.expanduser("~")
     if sys.platform == "darwin":
-        for app in (glob.glob("/Applications/OpenSCAD*.app") + glob.glob(home + "/Applications/OpenSCAD*.app")):
+        for app in (glob.glob("/Applications/OpenSCAD*.app") + glob.glob(home + "/Applications/OpenSCAD*.app")
+                    + glob.glob(home + "/Downloads/OpenSCAD*.app") + glob.glob(home + "/Desktop/OpenSCAD*.app")
+                    + glob.glob(os.path.join(app_folder(), "OpenSCAD*.app"))):
             cands.append([os.path.join(app, "Contents", "MacOS", "OpenSCAD")])
+        for p in ("/opt/homebrew/bin/openscad", "/usr/local/bin/openscad"):       # Homebrew (Apple silicon, Intel)
+            cands.append([p])
+        try:                                          # Spotlight knows every copy by its bundle id
+            r = subprocess.run(["mdfind", "kMDItemCFBundleIdentifier == 'org.openscad.OpenSCAD'"],
+                               capture_output=True, text=True, timeout=10)
+            for app in r.stdout.splitlines():
+                if app.endswith(".app"):
+                    cands.append([os.path.join(app, "Contents", "MacOS", "OpenSCAD")])
+        except Exception:
+            pass
     elif sys.platform.startswith("win"):
         for base in {os.environ.get("ProgramFiles", r"C:\Program Files"),
                      os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
@@ -370,6 +412,314 @@ def find_openscad(hint=""):
     return None
 
 
+MAC_BLOCKED = ("macOS may be blocking OpenSCAD because it was downloaded. Open OpenSCAD once yourself "
+               "(right-click it, choose Open, then Open again), or allow it in System Settings → Privacy & Security; "
+               "then click \"I have it\" again.")
+
+
+# ---- the Twoo STEP folder: where a user can simply drop OpenSCAD
+def app_folder():
+    """The Twoo STEP folder (the one holding run_tostep.py), whatever the platform."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    return os.path.dirname(os.path.dirname(os.path.dirname(here)))
+
+
+_SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv", "site-packages", "benchmarks", "docs", "tests"}
+
+
+def search_folder(root=None, limit_s=25.0, max_entries=60000):
+    """Look for OpenSCAD inside the Twoo STEP folder and every folder below it. Returns a dict:
+    found, cmd, path, root, scanned, hints (plain sentences). A hit is only accepted if it really starts."""
+    import time
+    root = root or app_folder()
+    t0, n = time.time(), 0
+    cands, hints = [], []
+    win, mac = sys.platform.startswith("win"), sys.platform == "darwin"
+    for d, dirs, files in os.walk(root):
+        n += len(dirs) + len(files)
+        if n > max_entries or time.time() - t0 > limit_s:
+            hints.append("The search stopped early (folder too big); put OpenSCAD closer to the top of the Twoo STEP folder.")
+            break
+        keep = []
+        for sub in dirs:
+            low = sub.lower()
+            if low.endswith(".app"):
+                if low.startswith("openscad"):
+                    cands.append([os.path.join(d, sub, "Contents", "MacOS", "OpenSCAD")])
+                continue                                   # never walk inside an app bundle
+            if low in _SKIP_DIRS:
+                continue
+            keep.append(sub)
+        dirs[:] = keep
+        for f in files:
+            low = f.lower()
+            p = os.path.join(d, f)
+            if low in ("openscad.com", "openscad.exe", "openscad", "openscad-nightly") or \
+                    (low.startswith("openscad") and low.endswith(".appimage")):
+                cands.append([p])
+            elif mac and low.startswith("openscad") and low.endswith(".dmg"):
+                hints.append(f"Found the installer {f}: double-click it, then drag OpenSCAD into this same folder.")
+            elif low.startswith("openscad") and low.endswith((".zip", ".tar.gz", ".7z", ".tar.xz")):
+                hints.append(f"Found {f}: unpack it here (its OpenSCAD program must be unpacked, not zipped).")
+    prefer = lambda c: (0 if c[0].lower().endswith(".com") else 1, c[0])
+    seen = set()
+    for c in sorted(cands, key=prefer):
+        if tuple(c) in seen:
+            continue
+        seen.add(tuple(c))
+        if not os.path.exists(c[0]):
+            continue
+        if not win and not mac and not os.access(c[0], os.X_OK):
+            try:
+                os.chmod(c[0], os.stat(c[0]).st_mode | 0o111)       # an AppImage unpacked from a zip loses its x bit
+            except Exception:
+                pass
+        if _works(c):
+            save_settings(openscad=c[0])
+            return dict(found=True, cmd=" ".join(c), path=c[0], root=root, scanned=n, hints=hints)
+    if cands:
+        hints.append(MAC_BLOCKED if mac else
+                     "Found something called OpenSCAD but it would not start. Is it the right one for this computer (64-bit)?")
+    elif not hints:
+        hints.append("No OpenSCAD in there. Drop it in, then click \"I have it\" again.")
+    return dict(found=False, cmd="", path="", root=root, scanned=n, hints=hints)
+
+
+# ====================================================================== installing OpenSCAD
+APPIMAGE_URL = {"x86_64": "https://files.openscad.org/OpenSCAD-2021.01-x86_64.AppImage",
+                "aarch64": "https://files.openscad.org/OpenSCAD-2021.01-aarch64.AppImage"}
+DOWNLOADS = "https://openscad.org/downloads.html"
+
+
+def _immutable_linux():
+    return os.path.exists("/run/ostree-booted")             # Bazzite, Silverblue, SteamOS-like: no system package installs
+
+
+def install_options():
+    """The ways this computer can get OpenSCAD, most private first. Each: id, title, text, needs_admin, available."""
+    import platform as _pf
+    opts = []
+    if sys.platform.startswith("linux"):
+        have_fp = bool(shutil.which("flatpak"))
+        opts.append(dict(id="flatpak-user", title="Install with Flatpak, for me only",
+                         text="No admin password. Installs OpenSCAD from Flathub into your own account (about 300 MB).",
+                         needs_admin=False, available=have_fp))
+        arch = _pf.machine()
+        opts.append(dict(id="appimage", title="Download the AppImage into the Twoo STEP folder",
+                         text="No admin password and no install. One file (about 90 MB, version 2021.01, older but fine for this app) "
+                              "from files.openscad.org, saved in the OpenSCAD folder inside the Twoo STEP folder.",
+                         needs_admin=False, available=arch in APPIMAGE_URL))
+        pm = next((m for m in ("apt-get", "dnf", "pacman", "zypper") if shutil.which(m)), "")
+        opts.append(dict(id="system", title="Install for the whole computer (asks for your admin password)",
+                         text="Uses the system's own password box (pkexec); this app never sees the password.",
+                         needs_admin=True, available=bool(pm) and bool(shutil.which("pkexec")) and not _immutable_linux()))
+    elif sys.platform == "darwin":
+        opts.append(dict(id="brew", title="Install with Homebrew",
+                         text="No admin password. Runs: brew install --cask openscad", needs_admin=False,
+                         available=bool(shutil.which("brew") or os.path.exists("/opt/homebrew/bin/brew"))))
+    elif sys.platform.startswith("win"):
+        opts.append(dict(id="winget", title="Install with winget",
+                         text="Runs: winget install OpenSCAD.OpenSCAD. Windows may ask to approve it.",
+                         needs_admin=False, available=bool(shutil.which("winget"))))
+    opts.append(dict(id="link", title="Open the download page myself", text=DOWNLOADS + " (nothing is installed by this app)",
+                     needs_admin=False, available=True))
+    return opts
+
+
+def install_openscad(method, log, progress=None):
+    """Run one install option. Returns a plain sentence. Raises RuntimeError with a plain reason."""
+    import platform as _pf
+    log = log or (lambda s: None)
+    def run(cmd, timeout=1800):
+        log("$ " + " ".join(cmd))
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, **_nowindow())
+        t0 = time.time()
+        for line in p.stdout:
+            if line.strip():
+                log("  " + line.strip()[:160])
+            if time.time() - t0 > timeout:
+                p.kill()
+                raise RuntimeError("The install took too long and was stopped.")
+        if p.wait() != 0:
+            raise RuntimeError("The install did not finish (exit code %d). The lines above say why." % p.returncode)
+    if method == "flatpak-user":
+        if not shutil.which("flatpak"):
+            raise RuntimeError("Flatpak isn't installed on this computer.")
+        run(["flatpak", "remote-add", "--user", "--if-not-exists", "flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo"], 120)
+        run(["flatpak", "install", "--user", "-y", "flathub", "org.openscad.OpenSCAD"])
+        return "OpenSCAD installed with Flatpak."
+    if method == "appimage":
+        import urllib.request
+        url = APPIMAGE_URL.get(_pf.machine())
+        if not url:
+            raise RuntimeError("No ready-made AppImage for this kind of computer (%s)." % _pf.machine())
+        d = os.path.join(app_folder(), "OpenSCAD")
+        os.makedirs(d, exist_ok=True)
+        dest = os.path.join(d, os.path.basename(url))
+        log("Downloading " + url)
+        with urllib.request.urlopen(url, timeout=60) as r, open(dest + ".part", "wb") as f:
+            total = int(r.headers.get("Content-Length") or 0)
+            got = 0
+            while True:
+                chunk = r.read(1 << 20)
+                if not chunk:
+                    break
+                f.write(chunk)
+                got += len(chunk)
+                if total and progress:
+                    progress(got / total)
+                log(f"  {got / 1e6:.0f} MB" + (f" of {total / 1e6:.0f}" if total else ""))
+        os.replace(dest + ".part", dest)
+        os.chmod(dest, 0o755)
+        if _works([dest]) is False:
+            raise RuntimeError("Downloaded, but it would not start: " + why_not([dest]))
+        save_settings(openscad=dest)
+        return f"OpenSCAD downloaded to {dest} and ready to use."
+    if method == "system":
+        if _immutable_linux():
+            raise RuntimeError("This system doesn't allow system installs (it is an 'immutable' Linux). Use Flatpak or the AppImage.")
+        for pm, cmd in (("apt-get", ["apt-get", "install", "-y", "openscad"]), ("dnf", ["dnf", "install", "-y", "openscad"]),
+                        ("pacman", ["pacman", "-S", "--noconfirm", "openscad"]), ("zypper", ["zypper", "--non-interactive", "install", "openscad"])):
+            if shutil.which(pm):
+                if not shutil.which("pkexec"):
+                    raise RuntimeError("pkexec (the system's password box) isn't installed. In a terminal run: sudo " + " ".join(cmd))
+                run(["pkexec"] + cmd)
+                return "OpenSCAD installed for the whole computer."
+        raise RuntimeError("Didn't recognise this system's package manager. Use Flatpak, the AppImage or the download page.")
+    if method == "brew":
+        brew = shutil.which("brew") or "/opt/homebrew/bin/brew"
+        run([brew, "install", "--cask", "openscad"])
+        return "OpenSCAD installed with Homebrew."
+    if method == "winget":
+        run(["winget", "install", "-e", "--id", "OpenSCAD.OpenSCAD", "--accept-package-agreements", "--accept-source-agreements"])
+        return "OpenSCAD installed with winget."
+    raise RuntimeError("Unknown install choice.")
+
+
+# ====================================================================== related .scad files
+_USE = re.compile(r'^\s*(?:use|include)\s*<([^>]+)>', re.M)
+_DEF = re.compile(r'^\s*(?:module|function)\s+([A-Za-z_]\w*)', re.M)
+_CALL = re.compile(r'(?<![\w.$])([A-Za-z_]\w*)\s*\(')
+_BUILTIN = set("""cube sphere cylinder polyhedron square circle polygon text translate rotate scale resize mirror multmatrix color
+offset hull minkowski union difference intersection linear_extrude rotate_extrude surface projection render children echo
+assert import let if for each else while function module include use abs sign sin cos tan acos asin atan atan2 floor round
+ceil ln len log lookup max min norm pow sqrt exp rands str chr ord concat cross search version version_num parent_module
+is_undef is_list is_num is_bool is_string is_function is_object nan inf import_dll fill roof""".split())
+
+
+def _strip_comments(t):
+    return re.sub(r"//[^\n]*|/\*.*?\*/", "", t, flags=re.S)
+
+
+def _lib_dirs():
+    home = os.path.expanduser("~")
+    ds = [d for d in os.environ.get("OPENSCADPATH", "").split(os.pathsep) if d]
+    ds += [home + "/.local/share/OpenSCAD/libraries", home + "/Documents/OpenSCAD/libraries",
+           home + "/Library/Application Support/OpenSCAD/libraries", "/usr/share/openscad/libraries",
+           "/usr/local/share/openscad/libraries"]
+    if os.environ.get("LOCALAPPDATA"):
+        ds.append(os.path.join(os.environ["LOCALAPPDATA"], "OpenSCAD", "libraries"))
+    return [d for d in ds if os.path.isdir(d)]
+
+
+def _scad_neighbours(path, depth=3, cap=400):
+    """Every .scad file near this one: its folder and subfolders, and the folder above it with its subfolders."""
+    base = os.path.dirname(os.path.abspath(path))
+    roots, seen, out = [], set(), []
+    d = base
+    for _ in range(2):                                        # its own folder and the one above it
+        roots.append(d)
+        nd = os.path.dirname(d)
+        if nd == d or nd == os.path.expanduser("~") or len(nd) < 4:
+            break
+        d = nd
+    for root in roots[::-1][:1] + roots:                        # the highest folder first covers the rest
+        for dp, dn, fn in os.walk(root):
+            if dp[len(root):].count(os.sep) >= depth:
+                dn[:] = []
+            dn[:] = [x for x in dn if not x.startswith(".") and x not in _SKIP_DIRS]
+            for f in fn:
+                p = os.path.join(dp, f)
+                if f.lower().endswith(".scad") and p not in seen:
+                    seen.add(p)
+                    out.append(p)
+            if len(out) >= cap:
+                return out
+    return out
+
+
+def scan_related(path):
+    """Which other .scad files does this model need, and which does it only seem to need?
+
+    uses     files its use/include lines reach (followed through each file in turn), found
+    missing  use/include names that resolve nowhere, with candidates of the same name found nearby
+    related  files nearby that define modules/functions the model calls but never use/include (tangential)
+    libdirs  folders OpenSCAD should also search so every 'missing' name is found
+    prelude  the 'related' files, to be `use`d before the model so its calls resolve."""
+    path = os.path.abspath(path)
+    res = dict(uses=[], missing=[], related=[], libdirs=[], prelude=[])
+    if not path.lower().endswith(".scad") or not os.path.isfile(path):
+        return res
+    libs = _lib_dirs()
+    todo, seen, defined, called = [path], {path}, set(), set()
+    neigh = None
+    while todo and len(seen) < 80:
+        cur = todo.pop()
+        try:
+            text = _strip_comments(open(cur, encoding="utf-8", errors="replace").read())
+        except OSError:
+            continue
+        defined |= set(_DEF.findall(text))
+        called |= set(_CALL.findall(text)) if cur == path else set()
+        for name in _USE.findall(text):
+            name = name.strip()
+            cand = [os.path.join(os.path.dirname(cur), name)] + [os.path.join(d, name) for d in libs]
+            hit = next((p for p in cand if os.path.isfile(p)), None)
+            if hit:
+                hit = os.path.abspath(hit)
+                if hit not in seen:
+                    seen.add(hit)
+                    res["uses"].append(hit)
+                    todo.append(hit)
+                continue
+            if neigh is None:
+                neigh = _scad_neighbours(path)
+            base = os.path.basename(name)
+            tail = name.replace("\\", "/").lstrip("./")
+            found = [p for p in neigh if p.replace("\\", "/").endswith("/" + tail) or os.path.basename(p) == base]
+            res["missing"].append({"name": name, "from": cur, "found": found})
+            for p in found[:1]:
+                # a folder from which `name` resolves: strip the name's own folders off the found path
+                depth_up = len([x for x in name.replace("\\", "/").split("/") if x not in ("", ".")])
+                root = p
+                for _ in range(depth_up):
+                    root = os.path.dirname(root)
+                if root not in res["libdirs"]:
+                    res["libdirs"].append(root)
+                if p not in seen:
+                    seen.add(p)
+                    todo.append(p)
+                    defined |= set(_DEF.findall(_strip_comments(open(p, encoding="utf-8", errors="replace").read())))
+    # tangential: called but defined nowhere we have, while a neighbouring file defines it
+    need = {n for n in called if n not in _BUILTIN and n not in defined}
+    if need:
+        if neigh is None:
+            neigh = _scad_neighbours(path)
+        for p in neigh:
+            ap = os.path.abspath(p)
+            if ap == path or ap in seen:
+                continue
+            try:
+                prov = need & set(_DEF.findall(_strip_comments(open(ap, encoding="utf-8", errors="replace").read())))
+            except OSError:
+                continue
+            if prov:
+                res["related"].append({"path": ap, "provides": sorted(prov)})
+                res["prelude"].append(ap)
+                need -= prov
+    return res
+
+
 class OpenSCAD:
     def __init__(self, cmd, timeout, log):
         self.cmd, self.timeout, self.log = cmd, timeout, log
@@ -397,8 +747,11 @@ class OpenSCAD:
         for k, v in (defines or {}).items():
             args += ["-D", f"{k}={v}"]
         args.append(src)
+        env = dict(os.environ)
+        if getattr(self, "libdirs", None):
+            env["OPENSCADPATH"] = os.pathsep.join(list(self.libdirs) + ([env["OPENSCADPATH"]] if env.get("OPENSCADPATH") else []))
         try:
-            r = subprocess.run(args, capture_output=True, text=True, timeout=self.timeout,
+            r = subprocess.run(args, capture_output=True, text=True, timeout=self.timeout, env=env,
                                cwd=os.path.dirname(os.path.abspath(src)), **_nowindow())
         except subprocess.TimeoutExpired:
             raise ScadError(f"OpenSCAD took longer than {self.timeout:.0f} s and was stopped")
@@ -2147,8 +2500,24 @@ def convert(in_path, out_path, prm: ScadParams | None = None, log=None, progress
                                 "in OpenSCAD and convert that .csg instead.")
             L(f"OpenSCAD: {' '.join(cmd)}")
             csg = os.path.join(tmp, "model.csg")
+            run_src = in_path
+            if prm.find_related:
+                rel = scan_related(in_path)
+                oscad.libdirs = rel["libdirs"]
+                for m in rel["missing"]:
+                    L(f"  {os.path.basename(m['from'])} uses {m['name']}: " +
+                      (f"found it at {m['found'][0]}" if m["found"] else "NOT FOUND anywhere nearby"))
+                if rel["prelude"]:
+                    wrap = os.path.join(tmp, "with_related.scad")
+                    with open(wrap, "w", encoding="utf-8") as fh:
+                        for p in rel["prelude"]:
+                            fh.write("use <%s>\n" % p.replace("\\", "/"))
+                        fh.write("include <%s>\n" % in_path.replace("\\", "/"))
+                    run_src = wrap
+                    for r_ in rel["related"]:
+                        L(f"  related file used: {os.path.basename(r_['path'])} (provides {', '.join(r_['provides'][:4])})")
             L("OpenSCAD is evaluating the model…")
-            oscad.run(in_path, csg, prm.defines, deps=os.path.join(tmp, "deps.d"))
+            oscad.run(run_src, csg, prm.defines, deps=os.path.join(tmp, "deps.d"))
             src_dir = os.path.dirname(in_path)
             rep.deps = [os.path.abspath(os.path.join(src_dir, d)) for d in parse_deps(os.path.join(tmp, "deps.d"))]
         L.p(0.1)
@@ -2194,7 +2563,7 @@ def convert(in_path, out_path, prm: ScadParams | None = None, log=None, progress
             try:
                 L("Comparing with OpenSCAD's own render…")
                 off = os.path.join(tmp, "check.off")
-                oscad.run(in_path, off, prm.defines if ext != ".csg" else None, quiet=True)
+                oscad.run(locals().get("run_src") or in_path, off, prm.defines if ext != ".csg" else None, quiet=True)
                 V, F = read_off(off)
                 V = V * prm.scale
                 rep.scad_volume = abs(mesh_volume(V, F))

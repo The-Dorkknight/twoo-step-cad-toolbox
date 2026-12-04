@@ -26,6 +26,10 @@ def shutdown(app):
     bridge.stop_watch(app)
 
 
+def core_install_options():
+    return bridge.core().install_options()
+
+
 def register(router):
     def status(app, req):
         pre, app.preselect = getattr(app, "preselect", None), None
@@ -40,10 +44,10 @@ def register(router):
 
     def upload(app, req):
         name = _safe(req.arg("name", "file"))
-        if os.path.splitext(name)[1].lower() not in bridge.SCAD_EXT:
+        if os.path.splitext(name)[1].lower() not in bridge.SCAD_EXT and not req.arg("group", ""):
             req.read()
             return {"error": "Drop a .scad or .csg file"}, 400
-        fid = bridge.add_upload(app, name, req.read, req.length)
+        fid = bridge.add_upload(app, name, req.read, req.length, req.arg("group", ""))
         return bridge.file_info(app, fid)
 
     def action(app, req):
@@ -59,6 +63,22 @@ def register(router):
             return bridge.file_info(app, body.get("file", ""))
         if what == "settings":
             return {"openscad": bridge.set_openscad(app, body.get("openscad"))}
+        if what == "search-openscad":
+            return bridge.search_in_app_folder(app)
+        if what == "install-options":
+            return {"options": core_install_options()}
+        if what == "install-openscad":
+            return bridge.install_start(app, body.get("method", ""))
+        if what == "install-state":
+            return bridge.install_state(app, int(body.get("since", 0)))
+        if what == "pick-main":
+            return bridge.file_info(app, bridge.pick_main(app, body.get("files", [])))
+        if what == "related":
+            return bridge.related_info(app, body.get("file", ""))
+        if what == "app-folder":
+            return bridge.app_folder_info()
+        if what == "open-app-folder":
+            return {"folder": bridge.open_app_folder()}
         if what == "find-openscad":
             return {"openscad": bridge.openscad_status(app, refresh=True)}
         if what == "watch/start":

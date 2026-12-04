@@ -78,10 +78,12 @@ def add_local(app, path):
     return fid
 
 
-def add_upload(app, name, reader, size):
-    """A dropped-in file: saved into its own work folder, so it has no libraries and no live link."""
+def add_upload(app, name, reader, size, group=""):
+    """A dropped-in file: saved into its own work folder (shared with the files dropped at the same time, so they find
+    each other), so it has no live link."""
     fid = secrets.token_hex(6)
-    d = os.path.join(app.work, fid)
+    group = "".join(ch for ch in (group or "") if ch.isalnum())[:24]
+    d = os.path.join(app.work, "g" + group if group else fid)
     os.makedirs(d, exist_ok=True)
     path = os.path.join(d, name)
     left = size
@@ -94,6 +96,23 @@ def add_upload(app, name, reader, size):
             left -= len(chunk)
     app.files[fid] = {"path": path, "name": name, "local": False}
     return fid
+
+
+def pick_main(app, fids):
+    """Of several dropped files, the model itself: the one nothing else uses, that uses the most others."""
+    import re
+    names = {fid: app.files[fid]["name"] for fid in fids if fid in app.files}
+    text = {}
+    for fid in names:
+        try:
+            text[fid] = open(app.files[fid]["path"], encoding="utf-8", errors="replace").read()
+        except OSError:
+            text[fid] = ""
+    used = lambda fid: any(re.search(r"(use|include)\s*<[^>]*" + re.escape(names[fid]) + r"\s*>", text[o]) for o in names if o != fid)
+    uses = lambda fid: sum(1 for o in names if o != fid and re.search(r"(use|include)\s*<[^>]*" + re.escape(names[o]) + r"\s*>", text[fid]))
+    scads = [f for f in names if names[f].lower().endswith(".scad")] or list(names)
+    top = [f for f in scads if not used(f)] or scads
+    return max(top, key=lambda f: (uses(f), -list(names).index(f)))
 
 
 def file_info(app, fid):
@@ -135,6 +154,7 @@ def job_params(app, fid, opts, values):
     params = core().scan_parameters(f["path"]) if is_scad else []
     return {"units": opts.get("units", "mm"), "faceted_fn": int(float(opts.get("faceted_fn") or 8)),
             "verify": bool(opts.get("verify", True)), "smooth_outlines": bool(opts.get("smooth_outlines", True)),
+            "find_related": bool(opts.get("find_related", True)),
             "defines": defines_from(values, params), "openscad": core().load_settings().get("openscad", "")}
 
 
@@ -143,6 +163,7 @@ def scad_params(p, scale):
     return core().ScadParams(defines=dict(p.get("defines") or {}), scale=scale,
                              faceted_fn=int(p.get("faceted_fn") or 8), verify=bool(p.get("verify", True)),
                              smooth_outlines=bool(p.get("smooth_outlines", True)),
+                             find_related=bool(p.get("find_related", True)),
                              openscad=p.get("openscad") or "")
 
 
@@ -163,13 +184,97 @@ def openscad_status(app, refresh=False):
     return app.oscad_info
 
 
+def search_in_app_folder(app):
+    """The 'I have it' button: look through the Twoo STEP folder and everything below it."""
+    c = core()
+    r = c.search_folder()
+    if r["found"]:
+        openscad_status(app, refresh=True)
+    r["status"] = openscad_status(app)
+    return r
+
+
+def app_folder_info():
+    c = core()
+    return {"folder": c.app_folder(), "platform": sys.platform,
+            "what": {"darwin": "OpenSCAD.app (drag it out of the OpenSCAD .dmg)",
+                     "win32": "the unzipped OpenSCAD folder (with openscad.exe in it)"}.get(
+                         sys.platform, "the OpenSCAD AppImage")}
+
+
+def open_app_folder():
+    folder = core().app_folder()
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", folder])
+    elif sys.platform.startswith("win"):
+        os.startfile(folder)                       # noqa: Windows only
+    else:
+        subprocess.Popen(["xdg-open", folder])
+    return folder
+
+
 def set_openscad(app, path):
     path = (path or "").strip().strip('"')
     c = core()
+    if path and os.path.isdir(path) and not path.endswith(".app"):       # a folder: look inside it (and below)
+        r = c.search_folder(path)
+        if r["found"]:
+            return openscad_status(app, refresh=True)
+        raise ValueError("No working OpenSCAD found in that folder. " + " ".join(r["hints"]))
     if path and not c.find_openscad(path):
-        raise ValueError("OpenSCAD didn't start from that location")
+        raise ValueError("OpenSCAD didn't start from that location. " + (c.why_not([path]) if os.path.exists(path) else
+                         "That location doesn't exist.") + (" " + c.MAC_BLOCKED if sys.platform == "darwin" else ""))
     c.save_settings(openscad=path)
     return openscad_status(app, refresh=True)
+
+
+# ---- install OpenSCAD (runs in the background; the page polls for its lines)
+def install_start(app, method):
+    import threading
+    st = getattr(app, "oscad_install", None)
+    if st and st.get("running"):
+        raise ValueError("An install is already running")
+    c = core()
+    if method == "link":
+        import webbrowser
+        webbrowser.open(c.DOWNLOADS)
+        return {"running": False, "done": True, "ok": True, "message": "The download page was opened in your browser.", "lines": []}
+    st = app.oscad_install = {"running": True, "done": False, "ok": False, "message": "", "lines": [], "frac": 0.0}
+
+    def work():
+        try:
+            st["message"] = c.install_openscad(method, lambda s: st["lines"].append(s), lambda f: st.update(frac=f))
+            st["ok"] = True
+        except Exception as e:      # noqa: the sentence is for the user
+            st["message"] = str(e)
+        finally:
+            st["running"], st["done"] = False, True
+            if st["ok"]:
+                try:
+                    openscad_status(app, refresh=True)
+                except Exception:
+                    pass
+    threading.Thread(target=work, daemon=True).start()
+    return {"running": True}
+
+
+def install_state(app, since=0):
+    st = getattr(app, "oscad_install", None) or {"running": False, "done": False, "lines": []}
+    return {**{k: v for k, v in st.items() if k != "lines"}, "lines": st["lines"][since:], "next": len(st["lines"]),
+            "openscad": openscad_status(app)}
+
+
+def related_info(app, fid):
+    """What else this model needs (page's 'Other files' box)."""
+    f = app.files.get(fid)
+    if not f:
+        raise KeyError("Choose a file first")
+    r = core().scan_related(f["path"])
+    short = lambda p: os.path.basename(p)
+    return {"uses": [short(p) for p in r["uses"]],
+            "missing": [{"name": m["name"], "found": m["found"][:1]} for m in r["missing"]],
+            "related": [{"name": short(x["path"]), "path": x["path"], "provides": x["provides"][:5]} for x in r["related"]],
+            "local": bool(f.get("local")), "folder": os.path.dirname(f["path"])}
 
 
 def recent(app):
@@ -183,7 +288,11 @@ def open_in_openscad(path):
     c = core()
     cmd = c.find_openscad()
     if cmd and path and os.path.exists(path):
-        subprocess.Popen(cmd + [path], **c._nowindow())
+        if sys.platform == "darwin" and ".app/Contents/MacOS/" in cmd[0]:
+            app = cmd[0].split("/Contents/MacOS/")[0]            # the Mac way: open the app with the file
+            subprocess.Popen(["open", "-a", app, path])
+        else:
+            subprocess.Popen(cmd + [path], **c._nowindow())
 
 
 # ------------------------------------------------------------------ live link
