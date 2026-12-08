@@ -28,10 +28,18 @@
  <div class="card"><h2>Options</h2><div class="grid">
   <label title="What one OpenSCAD unit means. STEP is always written in mm">Units <select id="sc-units"><option value="mm">mm</option><option value="inches">inches</option><option value="cm">cm</option><option value="m">m</option></select></label>
   <label title="A circle with an explicit $fn at or below this stays a polygon (so a $fn=6 nut trap stays a hexagon); a higher $fn becomes truly round">Keep as polygon up to $fn <input type="number" id="sc-ffn" value="8" min="3" max="64" step="1"></label>
-  <label>Save the STEP <select id="sc-where" style="width:170px"><option value="beside">next to the .scad</option><option value="output">in the Files folder</option></select></label>
+  <label title="STEP is the CAD file; STL is the triangle mesh a slicer prints from. Both are made from the same exact model">Write <select id="sc-fmt" onchange="scFmtChanged()" style="width:150px"><option value="step">STEP (CAD)</option><option value="stl">STL (to print)</option><option value="both">STEP and STL</option></select></label>
+  <label id="sc-stlq-l" class="hide" title="How far a flat triangle may sit from the true curved surface: draft 0.1 mm, normal 0.02 mm, fine 0.005 mm. Finer means a bigger file">STL detail <select id="sc-stlq" style="width:150px"><option value="draft">Draft (0.1 mm)</option><option value="normal" selected>Normal (0.02 mm)</option><option value="fine">Fine (0.005 mm)</option></select></label>
+  <label>Save it <select id="sc-where" style="width:170px"><option value="beside">next to the .scad</option><option value="output">in the Files folder</option></select></label>
   <label title="Renders the model with OpenSCAD as well and compares volume and size with the STEP">Compare with OpenSCAD's render <input type="checkbox" id="sc-verify" checked></label>
   <label title="Text and imported 2D outlines become smooth curves instead of many straight pieces">Smooth text outlines <input type="checkbox" id="sc-smooth" checked></label>
  </div></div>
+ <div class="card" id="sc-bcard"><h2>Bodies</h2>
+  <p class="hint" style="margin:0 0 8px">A model with several separate parts (a plate of parts, a jig with its pins) can be converted with some of them left out. List the bodies, untick the ones you do not want, then convert. Nothing is unticked until you do it. (In OpenSCAD itself a <code>*</code> in front of a part switches it off.)</p>
+  <div class="row" style="margin-top:0"><button class="btn2" id="b-sc-bodies" onclick="scBodies()" disabled>List the bodies…</button><span class="hint" id="sc-bstate"></span></div>
+  <div class="row hide" id="sc-bbar"><button class="btn2" onclick="scBSet('all')">Keep all</button><button class="btn2" onclick="scBSet('none')">Keep none</button><button class="btn2" onclick="scBSet('inv')">Swap</button><span class="hint" id="sc-bcount"></span></div>
+  <div id="sc-bgrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px"></div>
+ </div>
  <div class="card"><div class="go"><button class="btn" id="b-scad" onclick="scRun()" disabled>Convert to STEP</button>
   <button class="btn2" id="b-sc-live" onclick="scLive()" disabled title="Keep a STEP copy updated every time you save the model in OpenSCAD">Live link</button>
   <button class="btn cx hide" id="x-scad" onclick="cancelJob('scad')">Cancel</button><span class="hint" id="f-scad">No file chosen</span></div>

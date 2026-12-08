@@ -3623,12 +3623,16 @@ def _shells_to_solid(shape, log):
             if ms.IsDone():
                 solid = ms.Solid()
                 fs = ShapeFix_Solid(solid); fs.Perform()
-                solid = _cast("Solid", fs.Shape())
                 try:
-                    _S(BRepLib, "OrientClosedSolid")(solid)
-                except Exception:
-                    pass
-                builder.Add(comp, solid); n_solid += 1
+                    fixed = [_cast("Solid", fs.Shape())]
+                except Exception:       # (0.12.4) ShapeFix may hand back a compound (two or more separate bodies): take its solids
+                    fixed = [_cast("Solid", x) for x in _explore(fs.Shape(), TopAbs_SOLID)] or [solid]
+                for solid in fixed:
+                    try:
+                        _S(BRepLib, "OrientClosedSolid")(solid)
+                    except Exception:
+                        pass
+                    builder.Add(comp, solid); n_solid += 1
                 continue
         builder.Add(comp, shell); n_open += 1
     if n_open:
@@ -3797,6 +3801,45 @@ def _uncovered(shape, ctx, tol, lim, most=30000):
     allow = np.r_[3.0 * lim + 1.5 * ctx.face_sag[idx], np.full(len(vid), 3.0 * lim)]
     d = np.concatenate([trimesh.proximity.closest_point(tm, P[i:i + 500])[1] for i in range(0, len(P), 500)])
     return P[d > allow]
+
+
+def _stray_faces(shape, ctx, tol, lim, per_face=40):
+    """(0.12.6) Round faces that read back from the STEP file lying away from the mesh. A sphere or cylinder face whose
+    outline closes around the surface's pole or seam can be read back as the COMPLEMENT of the patch: the whole
+    sphere minus the patch. It is closed, valid, drawable and covers the mesh, so no other check minds, but the
+    solid is inside out and the part is wrapped in a ball (the tape dispenser: two 61,000 mm2 sphere faces for two
+    patches of 300 mm2). Returns a point on each such face's outline (it lies on the mesh, so the region to blame
+    can be found from it)."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    sh = BRepBuilderAPI_Copy(shape).Shape()
+    _S(BRepTools, "Clean")(sh)
+    mesh_shape(sh, max(tol * 0.2, 1e-3), 0.5)
+    ref = trimesh.Trimesh(ctx.V, ctx.F, process=False)
+    allow = 3.0 * lim + 1.5 * float(np.max(ctx.face_sag) if len(ctx.face_sag) else 0.0)
+    pts = []
+    for f in _explore(sh, TopAbs_FACE):
+        face = _cast("Face", f)
+        if BRepAdaptor_Surface(face).GetType().name.replace("GeomAbs_", "") == "Plane":
+            continue
+        loc = TopLoc_Location()
+        tri = _S(BRep_Tool, "Triangulation")(face, loc)
+        if tri is None or not tri.NbNodes():
+            continue
+        n = tri.NbNodes()
+        take = np.arange(1, n + 1) if n <= per_face else np.linspace(1, n, per_face).astype(int)
+        tr = loc.Transformation()
+        P = np.array([[q.X(), q.Y(), q.Z()] for q in (tri.Node(int(i)).Transformed(tr) for i in take)])
+        d = trimesh.proximity.closest_point(ref, P)[1]
+        if float(d.max()) > allow:
+            for e in _explore(face, TopAbs_EDGE):
+                cu = BRepAdaptor_Curve(_cast("Edge", e))
+                p = cu.Value(0.5 * (cu.FirstParameter() + cu.LastParameter()))
+                pts.append((p.X(), p.Y(), p.Z()))
+    return np.array(pts)
 
 
 def _free_edge_points(shape):
@@ -4483,9 +4526,12 @@ def _convert(in_path, out_path, prm, L) -> Report:
                 ok = any(True for _ in _explore(back, TopAbs_SOLID)) and _sealed(back)
                 broken = _round_faces_broken(back, tol, inside=True) if ok else []
                 ok = ok and not len(broken)
-                far = []
+                far, stray = [], []
                 if ok and prm.cover_check:
                     far = _uncovered(back, ctx, tol, max(tol, float(prm.organic_tol or 0.0)))
+                if ok and not len(far):
+                    stray = _stray_faces(back, ctx, tol, max(tol, float(prm.organic_tol or 0.0)))      # (0.12.6)
+                far = far if len(far) else stray
                 trip.update(shape=cand, back=back, ok=ok and not len(far))
                 ctx.last_back = back                     # (for the log line that says why a round trip failed)
                 if os.environ.get("TOSTEP_DUMP_ROUNDTRIP"):          # debugging aid: keep the failing file
@@ -5050,11 +5096,15 @@ def _build_surface(ctx, label, planes, tol, prm, L, rep, full=None, regions0=Non
             L(f"  (no checkpoint: {e.__class__.__name__})")
     rnd = 0
     budget_hit = False
+    if prm.budget_s:
+        L(f"  Time budget {prm.budget_s:.0f} s: it limits the fitting passes only. Building the faces and sewing them "
+          "into a solid come after and are not counted, so the whole conversion can run longer than this.")
     while True:
         refining = rnd < prm.refine_rounds
         if prm.budget_s and (time.time() - getattr(ctx, "t0", time.time())) > prm.budget_s:
             if not budget_hit:
-                L(f"  time budget of {prm.budget_s:.0f} s reached — patches still outside tolerance become facets now")
+                L(f"  time budget of {prm.budget_s:.0f} s reached — patches still outside tolerance become facets now "
+                  "(face building and sewing still follow, and are not counted in the budget)")
                 budget_rnd = rnd
             budget_hit = True
             refining = False
@@ -5233,7 +5283,7 @@ def _build_surface(ctx, label, planes, tol, prm, L, rep, full=None, regions0=Non
                     L("  a face could not be drawn and could not be located")
                     break
                 L(f"  {len(near)} face(s) " + ("couldn't be drawn after being written to STEP" if pts[0] == "merge"
-                  else "left part of the mesh uncovered (a narrow cusp bridged, or a face in the wrong place)")
+                  else "left part of the mesh uncovered, or lay away from it (a narrow cusp bridged, or a face in the wrong place)")
                   + " — rebuilding them as exact facets")
                 demote(near)
                 sealed_now = mend()

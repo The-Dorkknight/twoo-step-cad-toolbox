@@ -78,6 +78,28 @@ style = "ui/tab.css"              # optional
 routes = "tostep.plugins.jetwash.web"  # optional module; see Web hooks below
 ```
 
+A plug-in with a `kind` but **no tab of its own** (an STL-only, body-list, CNC or laser sibling) still gets the page's per-kind
+behaviour: the queue's *Show* goes to a tab, and `preview = false` / `mesh_preview = false` are honoured so the 3D viewer is
+not opened on an `.stl` or `.json`. The tab is the one named by `joins`, otherwise the tab of the first plug-in it `requires`
+that has one (0.12.5):
+```toml
+[web]
+joins = "unslice"                 # no tab, button or fragment of its own; optional script / style are added to the page
+```
+
+### `[bodies]` — choosing bodies before converting (0.12.5)
+```toml
+[bodies]
+list = "mymodule:list_file"       # def list_file(path, preview=True) -> {"kind", "count", "bodies": [{n, size, origin, volume, faces, tris?}]}
+filter = "mymodule:filter_file"   # def filter_file(path, exclude, out_dir, expect_count=None) -> (new_path, total, kept)
+# or
+own = true                        # the plug-in handles the `exclude` parameter itself (the OpenSCAD tab does)
+```
+With nothing here, a plug-in whose `[io] inputs` are mesh or CAD files gets the shared lister and filter
+(`tostep/core/bodies.py`), the Bodies card on its tab and `--list-bodies` / `--skip-body` on its command. A plug-in whose
+inputs are neither (G-code, say) is offered none of them unless it supplies `list` and `filter` (both, or neither).
+Raise `BodiesError` with a sentence for anything the person should read.
+
 ### `[[cad]]` — a button in FreeCAD and Fusion
 ```toml
 [[cad]]

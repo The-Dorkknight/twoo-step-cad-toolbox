@@ -162,10 +162,13 @@ def clean(m, mode, log):
     if mode == "auto" and one_closed:
         return m
     m = drop_loose(m, mode, log)
+    acted = (n0 - len(m.faces)) >= 0.01 * n0           # (0.12.5) dropping a few specks (a plug-in's closed mesh) is not scan evidence
     if not m.is_watertight:
         m = cut_nonmanifold(m, log)
         m = fill_holes(m, log)
-    m.metadata["scan_cleaned"] = True                  # load_mesh then denoises it lightly when dense
+        acted = True
+    if acted:
+        m.metadata["scan_cleaned"] = True              # load_mesh then denoises it lightly when dense
     if len(m.faces) != n0 or time.time() - t > 2:
         log(f"Scan clean-up: {n0:,} → {len(m.faces):,} triangles, "
             f"{'closed' if m.is_watertight else 'still open'}, {time.time() - t:.1f} s")

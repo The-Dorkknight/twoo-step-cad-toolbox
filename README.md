@@ -1,4 +1,4 @@
-**WORK IN PROGRESS: MANY FEATURES MAY BE BROKEN** (version 0.12.2-wip)
+**WORK IN PROGRESS: MANY FEATURES MAY BE BROKEN** (version 0.12.6-wip)
 
 # Twoo STEP CAD Toolbox
 
@@ -140,16 +140,6 @@ SolidCraft**, only against a stand-in that follows its documented protocol.
 - **Linux is the only tested platform.** The Windows and macOS start files and the FreeCAD and Fusion plug-ins have **not** been run on real Windows, macOS, FreeCAD or Fusion. Version 1.0 is gated on that: [LTS_POLICY.md](LTS_POLICY.md).
 - A plain 96-sided cylinder converted with the default Classic engine used to stay 98 flat strips; since 0.11.5 the cylinder witness (round walls found from cross-sections) makes it 3 true faces, as Standard and Quick already did. A round wall that blends smoothly into a fillet is still left to the old search ([CYLINDER_WITNESS.md](docs/research/CYLINDER_WITNESS.md)).
 - The result is a solid of surfaces, not an editable feature history (no sketches / extrudes).
-
-## Research paper
-
-**[Solid evidence: A defensive publication of how EVERYTHING to solid (formerly STL2STEP) turns triangle meshes into CAD solids, with all the free research behind it](paper/PAPER.md)** (version 1.0, first published 23 October 2026) · [PDF](paper/SOLID_EVIDENCE.pdf)
-
-EVERYTHING to solid is a free (non-commercial), offline program that turns an STL mesh, which is a bag of triangles, into a STEP solid, which is the kind of file a CAD program can edit: true planes, cylinders, spheres, surfaces of revolution and smooth NURBS patches, closed into one watertight body. This paper puts every method the program uses, with its parameters and its variants, into the…
-
-The paper's text and figures: [CC BY-SA 4.0](paper/LICENSE.md)
-
-**How to cite:** Unknown (2026). *Solid evidence: A defensive publication of how EVERYTHING to solid (formerly STL2STEP) turns triangle meshes into CAD solids, with all the free research behind it.* Version 1.0, 23 October 2026.
 
 ## Licence
 Copyright Matthew Armstrong. **PolyForm Noncommercial License 1.0.0** — source-available, *not* open source (not OSI-approved); GitHub shows the licence as "Other".

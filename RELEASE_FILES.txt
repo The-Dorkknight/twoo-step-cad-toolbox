@@ -45,6 +45,7 @@ docs/guide/what-to-expect.md
 docs/history/CHANGELOG-stl2step-0.10.2.md
 docs/history/dropin-plugins-skill/SKILL.md
 docs/images/apple-touch-icon.png
+docs/images/bodies_all_tools.webp
 docs/images/convert-done.webp
 docs/images/convert-empty.webp
 docs/images/diagnostic.webp
@@ -88,6 +89,8 @@ docs/listing/thingiverse.md
 docs/research/ADDONS.md
 docs/research/BATCH_A.md
 docs/research/BLINDSPOTS.md
+docs/research/BODIES_ALL_TOOLS.md
+docs/research/BUG_REPORT_UNSLICE.md
 docs/research/CAD_FORMATS.md
 docs/research/CALSHEET.md
 docs/research/CAVITIES_AND_CAD_SEAMS.md
@@ -102,6 +105,7 @@ docs/research/EXPERIMENTAL_SET.md
 docs/research/FACET_CLEANUP.md
 docs/research/FULL_REPORT.md
 docs/research/GHOST_CAT.md
+docs/research/GOLF_BALL.md
 docs/research/IMPROVEMENTS_0_10.md
 docs/research/INTEL_GPU.md
 docs/research/LADDER_PLACEMENT.md
@@ -112,6 +116,7 @@ docs/research/MACHINE_VISION.md
 docs/research/NATIVE.md
 docs/research/OPENCASCADE_CLASHES.md
 docs/research/OPENSCAD_SETUP.md
+docs/research/OPENSCAD_STL_BODIES.md
 docs/research/OUTSTANDING_FIXES.md
 docs/research/PLUGIN_SYSTEM.md
 docs/research/POTATO.md
@@ -227,6 +232,7 @@ tests/data/project_components.3mf
 tests/data/runaway_face.step.gz
 tests/test_addons.py
 tests/test_batch_a.py
+tests/test_bodies_all_tools.py
 tests/test_browser.py
 tests/test_cad2step.py
 tests/test_cad_adapters.py
@@ -258,6 +264,7 @@ tests/test_repeatable.py
 tests/test_runaway_mesh.py
 tests/test_scad_cavities.py
 tests/test_scad_related.py
+tests/test_scad_stl_bodies.py
 tests/test_scan_cleanup.py
 tests/test_scan_edges.py
 tests/test_seams.py
@@ -289,6 +296,7 @@ tostep/__main__.py
 tostep/core/__init__.py
 tostep/core/accel.py
 tostep/core/addons.py
+tostep/core/bodies.py
 tostep/core/cliutil.py
 tostep/core/diagcode.py
 tostep/core/gpuinfo.py

@@ -85,6 +85,11 @@ def run_plugin_command(plugin, argv):
         hooks.add_arguments(ap)
     ap.add_argument("--pause", action="store_true", help="wait for Enter before closing (for file-manager use)")
     ap.add_argument("--machine", action="store_true", help=argparse.SUPPRESS)
+    from tostep.core import bodies as _bodies
+    if _bodies.offered(plugin):                            # (0.12.5) only where the plug-in's input can have bodies chosen
+        ap.add_argument("--list-bodies", action="store_true", help="list the separate bodies in the input (numbered), then stop")
+        ap.add_argument("--skip-body", action="append", type=int, default=[], metavar="N",
+                        help="leave body N (as --list-bodies numbers it) out of the input before converting; repeat for more")
     if hooks is not None and hasattr(hooks, "defaults_for"):
         d = hooks.defaults_for(argv)
         if d:
@@ -94,6 +99,23 @@ def run_plugin_command(plugin, argv):
         import atexit
         atexit.register(cliutil.pause)
     out = a.output or m.output.format(stem=os.path.splitext(a.input)[0])
+    src_in = a.input
+    if getattr(a, "list_bodies", False) or getattr(a, "skip_body", None):   # (0.12.4) choose bodies before converting
+        from tostep.core import bodies
+        try:
+            if a.list_bodies:
+                r = bodies.list_for(plugin, a.input, preview=False)
+                print(f"{r['count']} separate bod{'y' if r['count'] == 1 else 'ies'} in {a.input}")
+                for b in r["bodies"]:
+                    print(f"  {b['n']:>3}  {' x '.join(str(round(x, 2)) for x in b['size'])} mm   "
+                          f"{b['volume']:g} mm3   {b['faces']} faces   at {b['origin']}")
+                return 0
+            import tempfile
+            src_in, total, kept = bodies.filter_for(plugin, a.input, a.skip_body, tempfile.mkdtemp(prefix="tostep_bodies_"))
+            print(f"Left out {len(set(a.skip_body))} of {total} bodies; converting the other {kept}.", flush=True)
+        except bodies.BodiesError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 2
     raw = hooks.params_from_args(a, out) if hooks is not None and hasattr(hooks, "params_from_args") else {}
     p = dict(raw) if m.raw_params else _params.coerce(m, raw)
     lines = []
@@ -103,7 +125,7 @@ def run_plugin_command(plugin, argv):
         print(s, flush=True)
 
     def go():
-        job = Job(plugin=m.id, kind=m.kind, src=a.input, out=out, params=p, scale=scale_for(p.get("units", "mm")),
+        job = Job(plugin=m.id, kind=m.kind, src=src_in, out=out, params=p, scale=scale_for(p.get("units", "mm")),
                   log=log, progress=cliutil.machine_progress(a.machine) or (lambda f: None))
         rep = plugin.run_function()(job)
         if hooks is not None and hasattr(hooks, "check"):

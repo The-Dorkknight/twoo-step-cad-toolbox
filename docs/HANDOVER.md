@@ -1,13 +1,17 @@
 <!-- Required Notice: Copyright Matthew Armstrong (https://github.com/The-Dorkknight) -->
 <!-- Licensed under the PolyForm Noncommercial License 1.0.0. No warranty. -->
 
-# Handover: where the project stands (4 December 2026, 0.12.2-wip)
+# Handover: where the project stands (8 December 2026, 0.12.6-wip)
 
 Written at the end of a long working session so the next one can start from this file instead of the chat.
 What to build next: [TODO.md](../TODO.md). Everything below is in the CHANGELOG and the research notes in more detail.
 
 ## Version and checks
 
+* **0.12.6-wip** (8 Dec 2026): golf-ball fix: `classic._stray_faces`, called from the round-trip `check` in `convert` after `_uncovered`; a round face read back from STEP away from the mesh (a sphere read back as the complement of its patch) is demoted to facets (GOLF_BALL.md).
+* **0.12.5-wip** (8 Dec 2026): Unslice bug report: `[web] joins`, kind lists for tab-less plug-ins (`build_page` `home_tab`), `[bodies] list/filter/own` (`bodies.list_for/filter_for/offered`), CLI body flags only where they work, budget/sewing/scan honesty (BUG_REPORT_UNSLICE.md).
+* **0.12.4-wip** (8 Dec 2026): bodies chosen before converting in every tool: `tostep/core/bodies.py` (`list_bodies`, `filter_file`), server `/api/bodies/start|state` and the job's `exclude`/`exclude_of` applied in `App._run` before the worker (scad2step excepted), app.js `bpMount`/`bpList`/`bpParams`, CLI `--list-bodies`/`--skip-body` in `run_plugin_command`; also fixed faceted multi-body `TopoDS::Solid` crash (BODIES_ALL_TOOLS.md).
+* **0.12.3-wip** (6 Dec 2026): scad converter writes STL (`write_stl`, `formats`, `stl_quality`) and leaves bodies out (`scan_bodies`, `ordered_solids`, `exclude`, shape cache in the work folder); page "Bodies" card; CLI `--stl`, `--list-bodies`, `--skip-body` (OPENSCAD_STL_BODIES.md).
 * **0.12.2-wip** (4 Dec 2026): OpenSCAD install options + AppImage extract-and-run + `scan_related` (OPENSCAD_SETUP.md). Needs a real-machine check on Linux/Mac.
 * **0.12.1-wip** (3 Dec 2026): OpenSCAD "I have it" prompt + folder search (`scad2step_core.search_folder`, `app_folder`; bridge/web/tab). Untested on a real Mac/Windows.
 * **0.12.0-wip** (1 Dec 2026): new plug-in `cad2step` (`tostep/plugins/cad2step/`, CAD_FORMATS.md): IGES, BREP, STEP re-save, .stpz/.gz to a clean

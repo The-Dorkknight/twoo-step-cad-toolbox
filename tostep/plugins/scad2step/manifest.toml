@@ -4,7 +4,7 @@
 contract = 1
 id = "scad2step"
 name = "OpenSCAD to STEP"
-version = "0.10.2"
+version = "0.11.0"
 status = "stable"
 summary = "Rebuilds an OpenSCAD model as real CAD geometry (true cylinders, cones, spheres, arcs, swept surfaces, exact booleans) instead of exporting a mesh and guessing."
 kind = "scad"
@@ -20,6 +20,9 @@ chain = true
 [cli]
 command = "scad"
 hooks = "tostep.plugins.scad2step.cli"
+
+[bodies]
+own = true          # the OpenSCAD tab builds the shapes itself and leaves bodies out of them
 
 [web]
 tab = "scad"
@@ -67,3 +70,17 @@ name = "openscad"
 type = "path"
 default = ""
 help = "Path to the OpenSCAD program (blank = find it)."
+
+[[params]]
+name = "formats"
+type = "choice"
+choices = ["step", "stl", "both"]
+default = "step"
+help = "What to write: the STEP solid, an STL for printing, or both."
+
+[[params]]
+name = "stl_quality"
+type = "choice"
+choices = ["draft", "normal", "fine"]
+default = "normal"
+help = "How finely curved surfaces are cut into triangles in the STL (0.1, 0.02 or 0.005 mm from the true surface)."

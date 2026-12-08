@@ -207,6 +207,95 @@ def _safe_unify(shape, tol, log):
     return shape
 
 
+# ====================================================================== STL out, and the separate bodies
+# linear deflection in mm (how far a flat triangle may sit from the true surface), angle in radians
+STL_QUALITY = {"draft": (0.10, 0.5), "normal": (0.02, 0.3), "fine": (0.005, 0.15)}
+
+
+def _mesh(shape, lin, ang):
+    """Triangulate a shape. A smallest element of twice the deflection stops OpenCascade's mesher from refining a
+    sliver face for ever (same guard as the mesh2step plug-in's mesh_shape)."""
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.IMeshTools import IMeshTools_Parameters
+    q = IMeshTools_Parameters()
+    q.Deflection, q.Angle, q.Relative, q.InParallel, q.MinSize = lin, ang, False, True, 2.0 * lin
+    BRepMesh_IncrementalMesh(shape, q)
+
+
+def _triangles(shape):
+    """Every triangle of an already meshed shape, outward-facing: an (n, 3, 3) array."""
+    from OCP.TopLoc import TopLoc_Location
+    out = []
+    for f in _faces(shape):
+        loc = TopLoc_Location()
+        tri = _S(BRep_Tool, "Triangulation")(f, loc)
+        if tri is None or tri.NbTriangles() == 0:
+            continue
+        tr = loc.Transformation()
+        V = np.array([[q.X(), q.Y(), q.Z()] for q in (tri.Node(i).Transformed(tr) for i in range(1, tri.NbNodes() + 1))])
+        T = np.array([tri.Triangle(i).Get() for i in range(1, tri.NbTriangles() + 1)]) - 1
+        if f.Orientation().name.endswith("REVERSED"):
+            T = T[:, ::-1]
+        out.append(V[T])
+    return np.concatenate(out) if out else np.zeros((0, 3, 3))
+
+
+def write_stl(shape, path, quality="normal"):
+    """Binary STL, cut finely enough to print. The shape is meshed in place; the STL is written by OpenCascade, which
+    shares the cut points along every edge between two faces, so a closed solid gives a closed (watertight) mesh.
+    Returns the number of triangles."""
+    from OCP.StlAPI import StlAPI_Writer
+    lin, ang = STL_QUALITY.get(quality) or STL_QUALITY["normal"]
+    lo, hi = _bbox(shape)
+    lin = max(min(lin, float(np.linalg.norm(hi - lo)) * 1e-3), 1e-5)      # never finer than a thousandth of the size
+    _mesh(shape, lin, ang)
+    w = StlAPI_Writer()
+    w.ASCIIMode = False
+    target, tmp = str(path), None
+    if not _ascii_safe(target):
+        fd, tmp = tempfile.mkstemp(suffix=".stl")
+        os.close(fd)
+    if not w.Write(shape, tmp or target):
+        raise IOError(f"Failed to write {path}")
+    if tmp:
+        shutil.move(tmp, target)
+    return len(_triangles(shape))
+
+
+def ordered_solids(shape):
+    """The separate closed bodies of a result, in a fixed order (left to right, then front to back, then bottom to
+    top), so 'body 3' means the same body every time the same model is built."""
+    sols = _solids(shape)
+    keyed = []
+    for s_ in sols:
+        lo, hi = _bbox(s_)
+        keyed.append((tuple(round(float(x), 3) for x in lo), tuple(round(float(x), 3) for x in hi), s_))
+    keyed.sort(key=lambda k: (k[0], k[1]))
+    return [k[2] for k in keyed]
+
+
+def list_bodies(shape, preview=True, max_tris=2500):
+    """What the 'choose bodies' list shows: one row per separate body, with a small preview mesh."""
+    rows = []
+    for i, s_ in enumerate(ordered_solids(shape), 1):
+        lo, hi = _bbox(s_)
+        r = {"n": i, "size": [round(float(x), 3) for x in (hi - lo)], "origin": [round(float(x), 3) for x in lo],
+             "volume": round(abs(_volume(s_)), 3), "faces": _count_faces(s_)}
+        if preview:
+            try:
+                _mesh(s_, max(float(np.linalg.norm(hi - lo)) * 0.01, 1e-4), 0.5)
+                T = _triangles(s_)
+                if len(T) > max_tris:
+                    T = T[np.random.default_rng(0).choice(len(T), max_tris, replace=False)]
+                import base64
+                r["tris"] = base64.b64encode(np.ascontiguousarray(T, dtype=np.float32).tobytes()).decode("ascii")
+                r["n_tris"] = int(len(T))
+            except Exception:       # noqa: a preview is an extra
+                pass
+        rows.append(r)
+    return rows
+
+
 # ====================================================================== parameters
 @dataclass
 class ScadParams:
@@ -220,6 +309,11 @@ class ScadParams:
     timeout: float = 900.0          # seconds for each OpenSCAD run
     fuzzy: float = 1e-5             # mm, boolean fuzzy tolerance
     find_related: bool = True       # look for the other .scad files the model needs (use/include, and nearby files it calls)
+    formats: tuple = ("step",)      # what to write: "step", "stl" or both. The STEP is always built (an STL-only job keeps it in the work folder)
+    stl_quality: str = "normal"     # "draft" | "normal" | "fine": how finely curved surfaces are cut into triangles for the STL
+    stl_path: str = ""              # where the STL goes ("" = beside the STEP, same name)
+    exclude: tuple = ()             # body numbers (1-based, as list_bodies numbers them) to leave out of the result
+    cache_dir: str = ""             # a folder to keep the built shape in, so choosing bodies and then converting builds once
 
 
 @dataclass
@@ -240,6 +334,10 @@ class ScadReport:
     seconds: float = 0.0
     deps: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
+    stl_path: str = ""
+    stl_triangles: int = 0
+    n_bodies: int = 0
+    excluded: list = field(default_factory=list)
 
     def summary(self):
         lines = [f"Built as exact CAD: {self.exact_parts} part(s)"
@@ -262,6 +360,10 @@ class ScadReport:
                          "the true shapes, so a small difference is expected)")
         for w in self.warnings:
             lines.append("Note: " + w)
+        if self.n_bodies > 1 or self.excluded:
+            lines.append(f"Bodies: {self.n_bodies}" + (f", left out by choice: {', '.join(str(i) for i in self.excluded)}" if self.excluded else ""))
+        if self.stl_path:
+            lines.append(f"STL: {self.stl_triangles:,} triangles")
         lines.append(f"Time: {self.seconds:.1f} s")
         return "\n".join(lines)
 
@@ -2477,81 +2579,185 @@ def parse_deps(path):
 
 
 # ====================================================================== main entry
+def _cache_key(in_path, prm):
+    import hashlib
+    parts = [os.path.abspath(in_path), os.path.getmtime(in_path), sorted((prm.defines or {}).items()), prm.faceted_fn,
+             prm.fallback_fn, prm.smooth_outlines, prm.scale, prm.find_related, prm.openscad, prm.fuzzy]
+    return hashlib.sha1(repr(parts).encode("utf-8")).hexdigest()[:20]
+
+
+def _cache_get(in_path, prm, L):
+    """The shape built earlier for this very model, options and files, if nothing it uses has changed since."""
+    import json
+    if not prm.cache_dir:
+        return None
+    base = os.path.join(prm.cache_dir, _cache_key(in_path, prm))
+    try:
+        meta = json.load(open(base + ".json", encoding="utf-8"))
+        for path, mt in meta["deps"]:
+            if not os.path.exists(path) or abs(os.path.getmtime(path) - mt) > 1e-6:
+                return None
+        from OCP.TopoDS import TopoDS_Shape
+        sh = TopoDS_Shape()
+        if not _S(BRepTools, "Read")(sh, base + ".brep", BRep_Builder()) or _is_empty(sh):
+            return None
+        L("Using the model built a moment ago (nothing it uses has changed).")
+        return sh, meta
+    except Exception:       # noqa: a cache is an extra
+        return None
+
+
+def _cache_put(in_path, prm, shape, deps, meta):
+    import json
+    if not prm.cache_dir:
+        return
+    try:
+        os.makedirs(prm.cache_dir, exist_ok=True)
+        base = os.path.join(prm.cache_dir, _cache_key(in_path, prm))
+        files = [os.path.abspath(in_path)] + [d for d in deps if os.path.exists(d)]
+        _S(BRepTools, "Write")(shape, base + ".brep")
+        json.dump({"deps": [[f, os.path.getmtime(f)] for f in files], **meta}, open(base + ".json", "w", encoding="utf-8"))
+        old = sorted((os.path.join(prm.cache_dir, n) for n in os.listdir(prm.cache_dir) if n.endswith(".brep")),
+                     key=os.path.getmtime)[:-6]          # keep the six newest
+        for o in old:
+            for ext in (".brep", ".json"):
+                try:
+                    os.remove(os.path.splitext(o)[0] + ext)
+                except OSError:
+                    pass
+    except Exception:       # noqa
+        pass
+
+
+def _build(in_path, prm, L, rep, tmp):
+    """OpenSCAD -> CSG tree -> exact shape, merged and checked. Returns (shape, run_src, oscad, ext). Also used by the
+    'choose bodies' list, which stops here."""
+    ext = os.path.splitext(in_path)[1].lower()
+    cached = _cache_get(in_path, prm, L)
+    cmd = find_openscad(prm.openscad)
+    oscad = OpenSCAD(cmd, prm.timeout, L) if cmd else None
+    run_src = in_path
+    if cached:
+        shape, meta = cached
+        rep.deps = list(meta.get("deps_list", []))
+        rep.exact_parts, rep.round_parts = meta.get("exact", 0), meta.get("round", 0)
+        rep.mesh_parts, rep.outline_parts = meta.get("mesh", 0), meta.get("outline", 0)
+        rep.warnings = list(meta.get("warnings", []))
+        if cmd and ext != ".csg" and prm.find_related:
+            try:
+                oscad.libdirs = scan_related(in_path)["libdirs"]
+            except Exception:   # noqa
+                pass
+        return shape, run_src, oscad, ext
+    if ext == ".csg":
+        csg = in_path
+        src_dir = os.path.dirname(in_path)
+        if not cmd:
+            L("OpenSCAD not found — converting the CSG without it (hull/text/imports won't work)")
+    else:
+        if not cmd:
+            raise ScadError("OpenSCAD wasn't found. Install it from openscad.org, or tell this app "
+                            "where it is (Settings / --openscad PATH). Or export File → Export → CSG "
+                            "in OpenSCAD and convert that .csg instead.")
+        L(f"OpenSCAD: {' '.join(cmd)}")
+        csg = os.path.join(tmp, "model.csg")
+        if prm.find_related:
+            rel = scan_related(in_path)
+            oscad.libdirs = rel["libdirs"]
+            for m in rel["missing"]:
+                L(f"  {os.path.basename(m['from'])} uses {m['name']}: " +
+                  (f"found it at {m['found'][0]}" if m["found"] else "NOT FOUND anywhere nearby"))
+            if rel["prelude"]:
+                wrap = os.path.join(tmp, "with_related.scad")
+                with open(wrap, "w", encoding="utf-8") as fh:
+                    for p_ in rel["prelude"]:
+                        fh.write("use <%s>\n" % p_.replace("\\", "/"))
+                    fh.write("include <%s>\n" % in_path.replace("\\", "/"))
+                run_src = wrap
+                for r_ in rel["related"]:
+                    L(f"  related file used: {os.path.basename(r_['path'])} (provides {', '.join(r_['provides'][:4])})")
+        L("OpenSCAD is evaluating the model…")
+        oscad.run(run_src, csg, prm.defines, deps=os.path.join(tmp, "deps.d"))
+        src_dir = os.path.dirname(in_path)
+        rep.deps = [os.path.abspath(os.path.join(src_dir, d)) for d in parse_deps(os.path.join(tmp, "deps.d"))]
+    L.p(0.1)
+    text = open(csg, encoding="utf-8", errors="replace").read()
+    roots = parse_csg(text)
+    b = Builder(text, prm, L, src_dir, oscad, tmp)
+    b.rep = rep
+    n_nodes = sum(1 for _ in _walk(roots))
+    L(f"CSG tree: {n_nodes} nodes. Building exact geometry…")
+    tops = [r for r in roots if b.dim(r) == 3]
+    if not tops:
+        if any(b.dim(r) == 2 for r in roots):
+            raise ScadError("This model is 2D only. STEP needs a 3D solid — wrap it in linear_extrude().")
+        raise ScadError("The model is empty (nothing to convert)")
+    shapes = []
+    for k, r in enumerate(tops):
+        shapes.append(b.solid(r, I4))
+        L.p(0.1 + 0.6 * (k + 1) / len(tops))
+    shape = b.boolean("fuse", shapes)
+    if shape is None:
+        raise ScadError("The model's result is empty")
+    if prm.scale != 1.0:
+        tr = gp_Trsf()
+        tr.SetScale(gp_Pnt(0, 0, 0), prm.scale)
+        shape = BRepBuilderAPI_Transform(shape, tr, True).Shape()
+    L("Merging faces and checking the solid…")
+    shape = _safe_unify(shape, max(1e-6, prm.fuzzy), L)
+    sol = _solids(shape)
+    if len(sol) > 1:
+        shape = _compound(sol)
+    _cache_put(in_path, prm, shape, rep.deps, {"deps_list": rep.deps, "exact": rep.exact_parts, "round": rep.round_parts,
+                                               "mesh": rep.mesh_parts, "outline": rep.outline_parts,
+                                               "warnings": list(rep.warnings)})
+    return shape, run_src, oscad, ext
+
+
+def scan_bodies(in_path, prm: ScadParams | None = None, log=None, progress=None):
+    """Build the model and list its separate bodies (for the 'choose bodies' step). Keeps the built shape in
+    prm.cache_dir, so the conversion that follows does not build it again."""
+    prm = prm or ScadParams()
+    L = _Log(log, progress)
+    tmp = tempfile.mkdtemp(prefix="scad2step_")
+    try:
+        rep = ScadReport()
+        shape, _, _, _ = _build(os.path.abspath(in_path), prm, L, rep, tmp)
+        rows = list_bodies(shape)
+        L(f"{len(rows)} separate bod{'y' if len(rows) == 1 else 'ies'} in the model.")
+        L.p(1.0)
+        return rows
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def convert(in_path, out_path, prm: ScadParams | None = None, log=None, progress=None) -> ScadReport:
     prm = prm or ScadParams()
     L = _Log(log, progress)
     rep = ScadReport(out_path=str(out_path))
     t0 = time.time()
     in_path = os.path.abspath(in_path)
-    ext = os.path.splitext(in_path)[1].lower()
-    cmd = find_openscad(prm.openscad)
-    oscad = OpenSCAD(cmd, prm.timeout, L) if cmd else None
     tmp = tempfile.mkdtemp(prefix="scad2step_")
     try:
-        if ext == ".csg":
-            csg = in_path
-            src_dir = os.path.dirname(in_path)
-            if not cmd:
-                L("OpenSCAD not found — converting the CSG without it (hull/text/imports won't work)")
-        else:
-            if not cmd:
-                raise ScadError("OpenSCAD wasn't found. Install it from openscad.org, or tell this app "
-                                "where it is (Settings / --openscad PATH). Or export File → Export → CSG "
-                                "in OpenSCAD and convert that .csg instead.")
-            L(f"OpenSCAD: {' '.join(cmd)}")
-            csg = os.path.join(tmp, "model.csg")
-            run_src = in_path
-            if prm.find_related:
-                rel = scan_related(in_path)
-                oscad.libdirs = rel["libdirs"]
-                for m in rel["missing"]:
-                    L(f"  {os.path.basename(m['from'])} uses {m['name']}: " +
-                      (f"found it at {m['found'][0]}" if m["found"] else "NOT FOUND anywhere nearby"))
-                if rel["prelude"]:
-                    wrap = os.path.join(tmp, "with_related.scad")
-                    with open(wrap, "w", encoding="utf-8") as fh:
-                        for p in rel["prelude"]:
-                            fh.write("use <%s>\n" % p.replace("\\", "/"))
-                        fh.write("include <%s>\n" % in_path.replace("\\", "/"))
-                    run_src = wrap
-                    for r_ in rel["related"]:
-                        L(f"  related file used: {os.path.basename(r_['path'])} (provides {', '.join(r_['provides'][:4])})")
-            L("OpenSCAD is evaluating the model…")
-            oscad.run(run_src, csg, prm.defines, deps=os.path.join(tmp, "deps.d"))
-            src_dir = os.path.dirname(in_path)
-            rep.deps = [os.path.abspath(os.path.join(src_dir, d)) for d in parse_deps(os.path.join(tmp, "deps.d"))]
-        L.p(0.1)
-        text = open(csg, encoding="utf-8", errors="replace").read()
-        roots = parse_csg(text)
-        b = Builder(text, prm, L, src_dir, oscad, tmp)
-        b.rep = rep
-        n_nodes = sum(1 for _ in _walk(roots))
-        L(f"CSG tree: {n_nodes} nodes. Building exact geometry…")
-        tops = [r for r in roots if b.dim(r) == 3]
-        if not tops:
-            if any(b.dim(r) == 2 for r in roots):
-                raise ScadError("This model is 2D only. STEP needs a 3D solid — wrap it in linear_extrude().")
-            raise ScadError("The model is empty (nothing to convert)")
-        shapes = []
-        for k, r in enumerate(tops):
-            shapes.append(b.solid(r, I4))
-            L.p(0.1 + 0.6 * (k + 1) / len(tops))
-        shape = b.boolean("fuse", shapes)
-        if shape is None:
-            raise ScadError("The model's result is empty")
-        if prm.scale != 1.0:
-            tr = gp_Trsf()
-            tr.SetScale(gp_Pnt(0, 0, 0), prm.scale)
-            shape = BRepBuilderAPI_Transform(shape, tr, True).Shape()
-        L("Merging faces and checking the solid…")
-        shape = _safe_unify(shape, max(1e-6, prm.fuzzy), L)
-        sol = _solids(shape)
-        if len(sol) > 1:
-            shape = _compound(sol)
+        shape, run_src, oscad, ext = _build(in_path, prm, L, rep, tmp)
+        bodies = ordered_solids(shape)
+        rep.n_bodies = len(bodies)
+        skip = sorted({int(i) for i in (prm.exclude or ()) if 1 <= int(i) <= len(bodies)})
+        if skip:
+            keep = [x for i, x in enumerate(bodies, 1) if i not in skip]
+            if not keep:
+                raise ScadError("Every body is deselected, so there is nothing to write.")
+            L(f"Leaving out {len(skip)} of {len(bodies)} bodies: {', '.join(str(i) for i in skip)}")
+            shape = _compound(keep)
+            rep.excluded = skip
         L.p(0.8)
         L("Writing STEP…")
-        write_step(shape, out_path)
-        back = read_step(out_path)
+        step_file = str(out_path)
+        if step_file.lower().endswith(".stl"):             # asked for an STL by name: the STEP is only a check, kept in the work folder
+            step_file = os.path.join(tmp, "model.step")
+            prm.formats, prm.stl_path = ("stl",), prm.stl_path or str(out_path)
+        write_step(shape, step_file)
+        back = read_step(step_file)
         rep.n_solids = len(_solids(back))
         rep.is_solid = rep.n_solids > 0 and _sealed(back)
         rep.is_valid = BRepCheck_Analyzer(back).IsValid()
@@ -2559,11 +2765,19 @@ def convert(in_path, out_path, prm: ScadParams | None = None, log=None, progress
         if rep.n_solids:
             rep.step_volume = abs(_volume(back))
         L.p(0.85)
-        if prm.verify and oscad is not None:
+        fmts = {str(f).lower() for f in (prm.formats or ("step",))}
+        if "stl" in fmts:
+            stl = prm.stl_path or os.path.splitext(str(out_path))[0] + ".stl"
+            L(f"Writing STL ({prm.stl_quality} quality)…")
+            rep.stl_triangles = write_stl(shape, stl, prm.stl_quality)
+            rep.stl_path = stl
+            if not rep.is_solid:
+                rep.warnings.append("the solid is not closed, so the STL may have holes; check it in the slicer")
+        if prm.verify and oscad is not None and not skip:
             try:
                 L("Comparing with OpenSCAD's own render…")
                 off = os.path.join(tmp, "check.off")
-                oscad.run(locals().get("run_src") or in_path, off, prm.defines if ext != ".csg" else None, quiet=True)
+                oscad.run(run_src, off, prm.defines if ext != ".csg" else None, quiet=True)
                 V, F = read_off(off)
                 V = V * prm.scale
                 rep.scad_volume = abs(mesh_volume(V, F))
@@ -2571,6 +2785,8 @@ def convert(in_path, out_path, prm: ScadParams | None = None, log=None, progress
                 rep.size_diff = float(max(np.abs(lo - V.min(0)).max(), np.abs(hi - V.max(0)).max()))
             except Exception as e:  # noqa
                 L(f"  (comparison skipped: {e})")
+        elif skip and prm.verify:
+            L("(Not compared with OpenSCAD's render: bodies were left out, so the two would differ on purpose.)")
         rep.seconds = time.time() - t0
         rep.ok = True
         L.p(1.0)

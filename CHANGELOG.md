@@ -1,7 +1,62 @@
 # Changelog
 
-Newest first. The release notes are cut from the section whose heading starts with the version number
-(`## 0.12.2-wip — OpenSCAD: install it, make an AppImage start, find the other .scad files a model needs
+Newest first. The release notes are cut from the section whose heading starts with the version number.
+
+## 0.12.6-wip — The "golf ball" fix (tape dispenser)
+
+Research note: `docs/research/GOLF_BALL.md` (paper D50, version 1.31).
+
+- **Fixed:** a part with a rounded lip came out wrapped in a ball, below the top of the curved edge (the user's tape dispenser, 7,450
+  triangles). The fitter found two sphere patches around the part's axis. Written to STEP and read back, a sphere face whose outline
+  closes around the sphere's pole came back as the **whole sphere minus the patch** (two faces of 61,267 mm² for two patches of about
+  300 mm²). It was closed, valid, drawable and covered the mesh, so every check passed; only the volume check noticed (+2,401 %, inside
+  out) and it only warned.
+- **New round-trip check (`_stray_faces`):** every curved face read back is sampled and measured against the mesh; a face that lies away
+  from it is blamed on its region, which becomes exact facets, like the other round-trip failures. Result on the file: volume +0.06 %
+  (was +2,401 %), 9 faces rebuilt as facets, no ball. Cost: one more pass over the faces of the read-back shape (about 1 to 3 s here).
+- Not reproduced exactly: the log sent used the Ladder engine and kept the plain fitter's 325-face result; here the Ladder engine gave
+  701 faces and no ball. The default engine gave the ball and is the one reproduced and fixed. The check is shared by every fitter route.
+- Test: `StrayFaces` in `tests/test_bodies_all_tools.py` (a whole-sphere face is caught against a cap mesh; the cap itself is not).
+
+## 0.12.5-wip — Bug report from building Unslice (seven issues)
+
+From the artifact "Twoo STEP bug report" (Unslice 0.2.9–0.3.1 against 0.12.4).
+
+- **1 (reproduced, High) Tab-less plug-ins left out of the page's kind lists.** A plug-in with a kind but no `[web]` tab now gets
+  `KIND_TAB`, `KIND_NAME`, `NO_ORIG` and `NO_PREVIEW` entries through its `joins` tab or the tab of what it `requires`; the viewer is no
+  longer opened on an `.stl`/`.json` result, and the queue's *Show* goes to the right tab.
+- **4 `[web] joins = "<tab>"`:** a helper plug-in can belong to another plug-in's tab (no button, no fragment; optional script/style).
+- **3 `[bodies]` manifest section:** `list` and `filter` (`module:function`) let a plug-in bring its own idea of a body; `own = true`
+  replaces the hard-coded `scad2step` special case in the server (the OpenSCAD manifest now says it).
+- **2 `--list-bodies` / `--skip-body`** are offered only where they can work (mesh/CAD inputs, or the plug-in's own hooks).
+- **5 Time budget:** the log now says at the start, and when the budget is reached, that it limits the fitting passes only (face
+  building and sewing follow and are not counted). *Not changed:* counting sewing against the budget.
+- **6 Sewing estimate:** above 20,000 faces the estimate grows with the cube (6.7 s at 20,480 faces as measured; 75 s at 45,785, was 29 s)
+  and the line no longer says "it has not hung" there; it says sewing can take several times longer and is still working.
+- **7 Scan classification:** dropping a few specks (under 1 % of the triangles) from a closed mesh no longer counts as scan evidence,
+  so a plug-in's printed part is not denoised as a scan. Holes, non-manifold edges or a larger clean-up still do.
+- Tests: `tests/test_bodies_all_tools.py` (NoTabPlugins, FitterHonesty). Docs: `docs/PLUGIN_CONTRACT.md`.
+
+## 0.12.4-wip — Choose bodies before converting, in every tool
+
+Research note: `docs/research/BODIES_ALL_TOOLS.md` (paper D48, version 1.29).
+
+- **Bodies card on the Convert, CAD and Jetwash tabs**: "List the bodies…" looks at the file (no conversion, no repair: 0.2 s for 82,000 triangles, 0.7 s for 246,000 in 12 bodies), shows every separate body as a small shaded picture with size, volume, faces and a tick box. Unticked bodies are left out of the **input** before the tool starts, so every tool (and any add-on) simply gets a smaller job.
+- Meshes: a body is a connected piece of surface. CAD (STEP, IGES, BREP): a body is a solid (surface models: shells). Same numbering as the OpenSCAD tab. A list from another file, or a file that changed since it was listed, is refused with a sentence; unticking everything is refused.
+- Command line for `convert`, `cad`, `wash`: `--list-bodies`, `--skip-body N`.
+- **Fixed (older bug):** a mesh with two or more separate bodies stopped in faceted mode with `TopoDS::Solid`; the solid fixer's compound is now unpacked.
+- Tests: `tests/test_bodies_all_tools.py` (13); the page driven in Chromium on three tabs.
+
+## 0.12.3-wip — OpenSCAD converter: STL out, and leave bodies out
+
+Research note: `docs/research/OPENSCAD_STL_BODIES.md` (paper D47, version 1.28).
+
+- **STL output** (page: "Write: STEP / STL / STEP and STL" and an STL detail menu; command line `--stl`, `--stl-only`, `--stl-quality draft|normal|fine`). Cut from the exact model's true surfaces at 0.1 / 0.02 / 0.005 mm, binary, closed. An STL-only job keeps no STEP in the output folder.
+- **Choose bodies**: "List the bodies…" builds the model and shows every separate body as a small shaded picture with size, volume, faces and a tick box; unticked bodies are left out of the STEP and the STL. Numbered left to right, front to back, bottom to top. Command line `--list-bodies` and `--skip-body N`. The model is built once for listing and converting; a change makes the list out of date and the page says so.
+- Server: an STL written beside the STEP is saved next to it, offered as "Download the STL"; the job status carries `stl_saved`.
+- Tests: `tests/test_scad_stl_bodies.py` (6) and two in `tests/test_tabs.py`. Not tested with a real OpenSCAD or a slicer.
+
+## 0.12.2-wip — OpenSCAD: install it, make an AppImage start, find the other .scad files a model needs
 
 Research note: `docs/research/OPENSCAD_SETUP.md`.
 

@@ -108,3 +108,30 @@ must finish on a 7th-gen i3 with a heartbeat, options that change geometry are o
 3. [x] Warn when the worst point is over 5 x the tolerance (13 parts, no false alarm; catches the cone and the Staged knob).
 4. [ ] Lathe profile fitted to corners plus cut-line points (3 lines; coarse meshes give under 6 profile points today).
 5. [ ] Decide: Classic is the manifest default but makes a torus 56 NURBS in 29 s (Ladder: 9 exact faces, 6 s).
+
+## Choosing bodies, all tools (0.12.4)
+
+- [x] Bodies card on Convert, CAD and Jetwash; `--list-bodies` / `--skip-body` (`docs/research/BODIES_ALL_TOOLS.md`).
+- [ ] Try it on a real multi-part scan and a real STEP assembly (over 400 bodies today says "convert it whole").
+- [ ] Let a mesh body be split by a size cut (drop every speck under N triangles in one click) for scans.
+- [ ] Add the card to the Hardpoints tab if labelled STLs with several bodies turn up.
+
+## OpenSCAD converter follow-ups (0.12.3)
+
+- [x] STL output (STEP / STL / both, three qualities) and leaving bodies out by tick box (`docs/research/OPENSCAD_STL_BODIES.md`).
+- [ ] Try it on a real OpenSCAD model with a slicer: open the STL, check it is closed and the holes are round.
+- [ ] Click a body in the Preview 3D window (not only the small pictures) to untick it.
+- [ ] Name bodies by the module they came from (OpenSCAD's CSG export drops module names; needs a marker comment convention).
+- [ ] Split touching parts into separate bodies (today parts that touch are one body).
+
+## From the Unslice bug report (0.12.5)
+
+- [ ] Decide whether the time budget should count face building and sewing (issue 5; changes what saved budgets mean).
+- [ ] Re-measure sewing past 20,000 faces on a real slow laptop and replace the cubic guess (issue 6).
+- [ ] Unslice can drop its own kind-list workaround and use `[web] joins` / `[bodies]`.
+
+## Golf ball (0.12.6)
+
+- [ ] Find why a sphere face closing around the pole is written so it reads back as the complement (fix the writer instead of demoting to facets, so the lip stays an exact sphere).
+- [ ] Make the final volume check act: with the volume guard on "warn", a +2,400 % volume still ships the STEP; consider "fallback" as the default when the volume is off by more than 5 %.
+- [ ] Keep the tape dispenser STL as a slow regression sample (100 s) outside the normal suite.

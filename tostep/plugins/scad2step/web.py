@@ -71,6 +71,10 @@ def register(router):
             return bridge.install_start(app, body.get("method", ""))
         if what == "install-state":
             return bridge.install_state(app, int(body.get("since", 0)))
+        if what == "bodies":
+            return bridge.bodies_start(app, body.get("file", ""), body.get("opts", {}), body.get("values", {}))
+        if what == "bodies-state":
+            return bridge.bodies_state(app, int(body.get("since", 0)))
         if what == "pick-main":
             return bridge.file_info(app, bridge.pick_main(app, body.get("files", [])))
         if what == "related":

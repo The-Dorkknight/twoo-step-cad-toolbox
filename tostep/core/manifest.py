@@ -77,6 +77,10 @@ class Manifest:
     cli_command: str = ""
     cli_hooks: str = ""
     web_tab: str = ""
+    bodies_list: str = ""          # (0.12.5) [bodies] list = "module:function": the plug-in's own way to list bodies of ITS inputs
+    bodies_filter: str = ""        #                [bodies] filter = "module:function": and to leave some out of the input
+    bodies_own: bool = False        #                [bodies] own = true: the plug-in handles `exclude` itself (the shared filter stays out)
+    web_joins: str = ""            # (0.12.5) a plug-in with no tab of its own that shows its jobs on another plug-in's tab
     web_title: str = ""
     web_order: int = 100
     web_fragment: str = ""
@@ -145,11 +149,20 @@ def parse(data, folder="", package=""):
         raise ManifestError(f"{pid}: io.output must contain {{stem}}")
     cli = data.get("cli", {})
     web = data.get("web", {})
-    if web:
+    if web and web.get("joins") and not web.get("tab"):          # (0.12.5) joins = "<tab>": no tab, button or fragment of its own
+        if not re.match(r"^[a-z][a-z0-9]{0,11}$", str(web["joins"])):
+            raise ManifestError(f"{pid}: web.joins must be the id of another plug-in's tab (1 to 12 lower-case letters/digits)")
+    elif web:
         for key in ("tab", "title", "fragment"):
             _need(web, key, str, "[web]", pid)
         if not re.match(r"^[a-z][a-z0-9]{0,11}$", web["tab"]):
             raise ManifestError(f"{pid}: web.tab must be 1 to 12 lower-case letters/digits")
+    bod = data.get("bodies", {})
+    if bool(bod.get("list")) != bool(bod.get("filter")):
+        raise ManifestError(f"{pid}: [bodies] needs both list and filter (or neither)")
+    for key in ("list", "filter"):
+        if bod.get(key) and not re.match(r"^[A-Za-z_][\w.]*:[A-Za-z_]\w*$", str(bod[key])):
+            raise ManifestError(f"{pid}: bodies.{key} must look like module:function")
     params = []
     seen = set()
     for i, p in enumerate(data.get("params", ())):
@@ -197,7 +210,8 @@ def parse(data, folder="", package=""):
         chain=bool(io.get("chain", False)),
         raw_params=bool(io.get("raw_params", False)),
         cli_command=cli.get("command", ""), cli_hooks=cli.get("hooks", ""),
-        web_tab=web.get("tab", ""), web_title=web.get("title", ""), web_order=int(web.get("order", 100)),
+        bodies_list=bod.get("list", ""), bodies_filter=bod.get("filter", ""), bodies_own=bool(bod.get("own", False)),
+        web_tab=web.get("tab", ""), web_joins=web.get("joins", "") if not web.get("tab") else "", web_title=web.get("title", ""), web_order=int(web.get("order", 100)),
         web_fragment=web.get("fragment", ""), web_script=web.get("script", ""), web_style=web.get("style", ""),
         web_routes=web.get("routes", ""), cad=tuple(cads), params=tuple(params), folder=folder,
         package=package, raw=data)

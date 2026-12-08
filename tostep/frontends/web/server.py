@@ -277,7 +277,7 @@ class App:
                "error": None, "started": time.time(), "last_msg": time.time(),
                "start_at": float(start_at) if start_at else None, "name": src_name,
                "dest_dir": ctx.dest_dir, "overwrite": ctx.overwrite,
-               "labelled_tmp": params.get("save_labelled") or None, "labelled_saved": None,
+               "labelled_tmp": params.get("save_labelled") or None, "labelled_saved": None, "stl_saved": None,
                "params": dict(params), "facts": None, "perf": None, "finished": None}
         with self.lock:
             self.jobs[jid] = job
@@ -304,6 +304,21 @@ class App:
                 tmp_out = os.path.join(self.work, job["id"] + ".step")
                 spec = os.path.join(self.work, job["id"] + ".job.json")
                 try:
+                    skip = skip_of = None
+                    pl_ = self.reg.plugins.get(job["plugin"])
+                    if pl_ is not None and not pl_.m.bodies_own:  # ([bodies] own = true: the plug-in handles `exclude` itself)
+                        p = dict(p)
+                        skip, skip_of = p.pop("exclude", None), p.pop("exclude_of", None)
+                    if skip:                                       # (0.12.4) leave the unticked bodies out of the INPUT
+                        from tostep.core import bodies
+                        log(f"Leaving out {len(skip)} unticked bod{'y' if len(skip) == 1 else 'ies'} "
+                            f"({', '.join(str(x) for x in sorted(skip)[:12])}{' …' if len(skip) > 12 else ''}) before converting…")
+                        try:
+                            src, total, kept = bodies.filter_for(pl_, src, skip, os.path.join(self.work, job["id"] + "_bodies"),
+                                                                  expect_count=skip_of)
+                        except bodies.BodiesError as e:
+                            raise RuntimeError(str(e))
+                        log(f"Kept {kept} of {total} bodies.")
                     with open(spec, "w", encoding="utf-8") as fh:
                         json.dump({"plugin": job["plugin"], "src": src, "out": tmp_out, "params": p}, fh)
                     wenv = self.perf.worker_env(st, dict(os.environ))
@@ -376,7 +391,19 @@ class App:
                     if not job["overwrite"]:
                         dest = _unique(dest)
                     os.makedirs(job["dest_dir"], exist_ok=True)
-                    shutil.copyfile(tmp_out, dest)
+                    want = {"stl": {"stl"}, "both": {"step", "stl"}}.get(str(p.get("formats") or "step").lower(), {"step"})
+                    stl_tmp = os.path.splitext(tmp_out)[0] + ".stl"
+                    if "stl" in want and os.path.exists(stl_tmp):          # (0.12.3) an STL the worker wrote beside its STEP
+                        stl_dest = os.path.splitext(dest)[0] + ".stl"
+                        if not job["overwrite"]:
+                            stl_dest = _unique(stl_dest)
+                        shutil.copyfile(stl_tmp, stl_dest)
+                        job["stl_saved"], job["stl_tmp"] = stl_dest, stl_tmp
+                        log(f"Saved the STL to {stl_dest}")
+                    if "step" in want or "stl_saved" not in job:
+                        shutil.copyfile(tmp_out, dest)
+                    else:
+                        dest = job["stl_saved"]                           # an STL-only job: the STEP stays in the work folder (for the preview)
                     lt = job.get("labelled_tmp")
                     if lt and os.path.exists(lt):
                         ld = _unique(os.path.join(job["dest_dir"], os.path.splitext(out_name)[0] + "_hardpoints.stl"))
@@ -441,7 +468,7 @@ class App:
         a result is only copied there when a job finishes."""
         time.sleep(1.0)                                 # a piece's worker needs a moment to see its parent gone
         gone = 0
-        for f in (tmp_out, job.get("status_file"), job.get("labelled_tmp") if not job.get("labelled_saved") else None):
+        for f in (tmp_out, os.path.splitext(tmp_out)[0] + ".stl", job.get("status_file"), job.get("labelled_tmp") if not job.get("labelled_saved") else None):
             try:
                 if f and os.path.isfile(f) and os.path.dirname(os.path.abspath(f)) == os.path.abspath(self.work):
                     os.remove(f); gone += 1
@@ -699,7 +726,7 @@ def _core_routes(r):
             return {"error": "no such job"}, 404
         since = int(req.arg("since", "0"))
         return ({k: job[k] for k in ("state", "progress", "filename", "saved_to", "summary", "error", "started",
-                                     "last_msg", "start_at", "kind", "labelled_saved")}
+                                     "last_msg", "start_at", "kind", "labelled_saved", "stl_saved")}
                 | {"now": time.time(), "log": job["log"][since:], "next": len(job["log"])}
                 | _live(job))
 
@@ -741,6 +768,12 @@ def _core_routes(r):
         job = job_of(app, req)
         if not job or job["state"] != "done":
             return {"error": "not ready"}, 404
+        if req.arg("what", "step") == "stl":
+            if not job.get("stl_saved") or not os.path.exists(job["stl_saved"]):
+                return {"error": "no STL for this job"}, 404
+            with open(job["stl_saved"], "rb") as fh:
+                data = fh.read()
+            return Response(data, "model/stl", os.path.basename(job["stl_saved"]))
         if req.arg("what", "step") == "labels":
             if not job.get("labelled_saved") or not os.path.exists(job["labelled_saved"]):
                 return {"error": "no hardpoint STL for this job"}, 404
@@ -861,6 +894,49 @@ def _core_routes(r):
                          "jitter": round(a["jitter"], 1), "name": f["name"]}, **slc)
         except Exception:  # noqa  (a question is an extra: never stand in the way of the conversion)
             return {"likely": False}
+
+    def r_bodies_start(app, req):
+        """(0.12.4) List the separate bodies of the chosen file, before converting: a quick look at the input
+        (no repair, no fitting), in the background so a big mesh does not hold the page."""
+        from tostep.core import bodies
+        b = req.body
+        fid = b.get("file", "")
+        pl = app.reg.for_kind(b["kind"]) if b.get("kind") else None
+        if fid.startswith("job:"):
+            j = app.jobs.get(fid[4:])
+            path = j and j.get("out_path")
+        else:
+            f = app.files.get(fid)
+            path = f and f["path"]
+        if not path or not os.path.exists(path):
+            return {"error": "Choose a file first"}, 400
+        st = getattr(app, "bodies_job", None)
+        if st and st.get("running"):
+            return {"error": "The bodies are already being listed"}, 400
+        st = app.bodies_job = {"running": True, "done": False, "error": "", "file": fid, "bodies": [], "count": 0}
+
+        def work():
+            try:
+                with app.run_lock:
+                    r = bodies.list_for(pl, path)
+                st["bodies"], st["count"] = r["bodies"], r["count"]
+            except bodies.BodiesError as e:
+                st["error"] = str(e)
+            except Exception as e:      # noqa: the sentence is for the user
+                st["error"] = str(e) or e.__class__.__name__
+            finally:
+                st["running"], st["done"] = False, True
+        threading.Thread(target=work, daemon=True).start()
+        return {"running": True}
+
+    def r_bodies_state(app, req):
+        st = getattr(app, "bodies_job", None)
+        if not st:
+            return {"running": False, "done": False}
+        out = {k: v for k, v in st.items() if k != "bodies"}
+        if st["done"] and not st["error"]:
+            out["bodies"] = st["bodies"]
+        return out
 
     def r_run(app, req):
         b = req.body
@@ -1025,6 +1101,8 @@ def _core_routes(r):
     r.post("/api/upload", r_upload)
     r.post("/api/run", r_run)
     r.post("/api/scancheck", r_scancheck)
+    r.post("/api/bodies/start", r_bodies_start)
+    r.post("/api/bodies/state", r_bodies_state)
     r.post("/api/perf", r_perf_set)
     r.post("/api/gpupack", r_gpupack)
     r.post("/api/gputest", r_gputest)
@@ -1197,6 +1275,42 @@ def build_page(reg=None) -> bytes:
                 mod = None
         if mod is not None and hasattr(mod, "page_vars"):
             vars_.update(mod.page_vars())
+    # (0.12.5) a plug-in that has a kind but no tab of its own (STL-only, body-list, CNC, laser siblings) still
+    # belongs to a tab: the one it names with [web] joins, else the tab of the first plug-in it requires that has one.
+    by_id = {p.id: p for p in reg.usable()}
+    tab_of = {p.m.web_tab: p for p in tabs}
+
+    def home_tab(p, seen=()):
+        if p.m.web_joins in tab_of:
+            return tab_of[p.m.web_joins]
+        for r in p.m.requires:
+            q = by_id.get(r)
+            if q is None or r in seen:
+                continue
+            if q.m.web_tab:
+                return q
+            h = home_tab(q, seen + (r,))
+            if h:
+                return h
+        return None
+    for p in reg.usable():
+        m = p.m
+        if m.web_tab or not m.kind:
+            continue
+        host = home_tab(p)
+        if host is None:
+            continue
+        kind_tab[m.kind] = host.m.web_tab
+        kind_name[m.kind] = host.m.web_title.lower()
+        if not m.mesh_preview:
+            no_orig.append(m.kind)
+        if not m.preview:
+            no_prev.append(m.kind)
+        if m.web_joins:
+            if m.web_script:
+                js.append(f"// ---- {host.m.web_title} / {m.id}\n" + _read(p.asset(m.web_script)))
+            if m.web_style:
+                css.append(_read(p.asset(m.web_style)))
     ids.append("plug")
     nav.append('<button id="t-plug" onclick="tab(\'plug\')">Install</button>')
     sections.append(_read(os.path.join(HERE, "ui", "install.html")))

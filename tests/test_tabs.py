@@ -209,6 +209,42 @@ class Server(unittest.TestCase):
         self.assertTrue(j["saved_to"].startswith(os.path.join(self.tmp, "out")))
         self.assertEqual(j["kind"], "scad")
 
+    THREE = (b"group() {\n multmatrix([[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]) {\n  cube(size = [10, 10, 5], center = false);\n }\n"
+             b" multmatrix([[1,0,0,30],[0,1,0,0],[0,0,1,0],[0,0,0,1]]) {\n  cylinder($fn = 48, h = 8, r1 = 4, r2 = 4, center = false);\n }\n}\n")
+
+    def test_scad_bodies_listed_then_stl_only_with_one_left_out(self):          # 0.12.3
+        code, up = self.call("/api/scad/upload?name=two.csg", raw=self.THREE)
+        self.assertEqual(code, 200, up)
+        self.call("/api/scad/bodies", {"file": up["id"], "opts": {"verify": False}, "values": {}})
+        for _ in range(300):
+            code, st = self.call("/api/scad/bodies-state", {"since": 0})
+            if st.get("done"):
+                break
+            time.sleep(0.2)
+        self.assertEqual(st.get("error", ""), "")
+        self.assertEqual([b["n"] for b in st["bodies"]], [1, 2])
+        self.assertTrue(all(b["tris"] for b in st["bodies"]))
+        code, r = self.call("/api/run", {"kind": "scad", "file": up["id"],
+                                         "params": {"verify": False, "formats": "stl", "stl_quality": "draft", "exclude": [2]}})
+        j = self.wait(r["job"])
+        self.assertEqual(j["state"], "done", j.get("error"))
+        self.assertTrue(j["saved_to"].endswith(".stl") and os.path.exists(j["saved_to"]))
+        self.assertEqual(j["stl_saved"], j["saved_to"])
+        self.assertIn("left out by choice: 2", j["summary"])
+        self.assertFalse(os.path.exists(os.path.splitext(j["saved_to"])[0] + ".step"))      # an STL-only job leaves no STEP behind
+        req = urllib.request.Request(self.url + "/api/download/" + r["job"] + "?what=stl", headers={"X-Token": self.app.token})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            body = resp.read()
+        self.assertEqual(len(body), 84 + 50 * int.from_bytes(body[80:84], "little"))      # a binary STL
+
+    def test_scad_both_formats_save_both(self):
+        code, up = self.call("/api/scad/upload?name=both.csg", raw=self.THREE)
+        code, r = self.call("/api/run", {"kind": "scad", "file": up["id"], "params": {"verify": False, "formats": "both"}})
+        j = self.wait(r["job"])
+        self.assertEqual(j["state"], "done", j.get("error"))
+        self.assertTrue(j["saved_to"].endswith(".step") and os.path.exists(j["saved_to"]))
+        self.assertTrue(j["stl_saved"].endswith(".stl") and os.path.exists(j["stl_saved"]))
+
     def test_scad_wrong_file_type_is_refused(self):
         code, up = self.call("/api/scad/upload?name=part.stl", raw=b"x")
         self.assertEqual(code, 400)

@@ -155,7 +155,19 @@ def job_params(app, fid, opts, values):
     return {"units": opts.get("units", "mm"), "faceted_fn": int(float(opts.get("faceted_fn") or 8)),
             "verify": bool(opts.get("verify", True)), "smooth_outlines": bool(opts.get("smooth_outlines", True)),
             "find_related": bool(opts.get("find_related", True)),
+            "formats": "".join(["both"] if len(_formats(opts.get("formats"))) > 1 else _formats(opts.get("formats"))), "stl_quality": opts.get("stl_quality") or "normal",
+            "exclude": [int(i) for i in (opts.get("exclude") or []) if str(i).isdigit()],
+            "cache_dir": os.path.join(app.work, "scad_cache"),
             "defines": defines_from(values, params), "openscad": core().load_settings().get("openscad", "")}
+
+
+def _formats(v):
+    """'step' | 'stl' | 'both' (or a list) -> a list of formats."""
+    if isinstance(v, (list, tuple)):
+        out = [str(x).lower() for x in v if str(x).lower() in ("step", "stl")]
+    else:
+        out = {"stl": ["stl"], "both": ["step", "stl"]}.get(str(v or "step").lower(), ["step"])
+    return out or ["step"]
 
 
 def scad_params(p, scale):
@@ -164,6 +176,8 @@ def scad_params(p, scale):
                              faceted_fn=int(p.get("faceted_fn") or 8), verify=bool(p.get("verify", True)),
                              smooth_outlines=bool(p.get("smooth_outlines", True)),
                              find_related=bool(p.get("find_related", True)),
+                             formats=tuple(_formats(p.get("formats"))), stl_quality=p.get("stl_quality") or "normal",
+                             exclude=tuple(p.get("exclude") or ()), cache_dir=p.get("cache_dir") or "",
                              openscad=p.get("openscad") or "")
 
 
@@ -275,6 +289,47 @@ def related_info(app, fid):
             "missing": [{"name": m["name"], "found": m["found"][:1]} for m in r["missing"]],
             "related": [{"name": short(x["path"]), "path": x["path"], "provides": x["provides"][:5]} for x in r["related"]],
             "local": bool(f.get("local")), "folder": os.path.dirname(f["path"])}
+
+
+# ---- the "choose bodies" list (builds the model in the background; the page polls for it)
+def bodies_start(app, fid, opts, values):
+    f = app.files.get(fid)
+    if not f:
+        raise KeyError("Choose a file first")
+    st = getattr(app, "scad_bodies", None)
+    if st and st.get("running"):
+        raise ValueError("The bodies are already being listed")
+    c = core()
+    jp = job_params(app, fid, opts, values)
+    jp["exclude"] = []
+    prm = scad_params(jp, app_units(opts))
+    prm.verify = False
+    st = app.scad_bodies = {"running": True, "done": False, "error": "", "lines": [], "frac": 0.0, "bodies": [], "file": fid}
+
+    def work():
+        try:
+            with app.run_lock:
+                st["bodies"] = c.scan_bodies(f["path"], prm, log=lambda m: st["lines"].extend(str(m).splitlines() or [""]),
+                                             progress=lambda x: st.update(frac=x))
+        except c.ScadError as e:
+            st["error"] = str(e)
+        except Exception as e:      # noqa: the sentence is for the user
+            st["error"] = str(e) or e.__class__.__name__
+        finally:
+            st["running"], st["done"] = False, True
+    threading.Thread(target=work, daemon=True).start()
+    return {"running": True}
+
+
+def bodies_state(app, since=0):
+    st = getattr(app, "scad_bodies", None)
+    if not st:
+        return {"running": False, "done": False, "lines": [], "next": 0}
+    out = {k: v for k, v in st.items() if k not in ("lines", "bodies")}
+    out.update(lines=st["lines"][since:], next=len(st["lines"]))
+    if st["done"] and not st["error"]:
+        out["bodies"] = st["bodies"]
+    return out
 
 
 def recent(app):

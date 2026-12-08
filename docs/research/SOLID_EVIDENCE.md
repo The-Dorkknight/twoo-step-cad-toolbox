@@ -3,8 +3,9 @@
 ### A defensive publication of how EVERYTHING to solid (formerly STL2STEP) turns triangle meshes into CAD solids, with all the free research behind it
 
 **Matthew Armstrong** ([github.com/The-Dorkknight](https://github.com/The-Dorkknight)) · United Kingdom<br>
-First published 23 October 2026 · describes EVERYTHING to solid **0.10.2-wip** (D1–D15) and its successor Twoo STEP CAD Toolbox **0.11.1-wip** (D16–D19), **0.11.2-wip** (D20–D25) and **0.11.3-wip** (D26–D28) and **0.11.4-wip** (D29–D36) and **0.11.5-wip** (D37–D40) and **0.11.6-wip** (D41) and **0.11.7-wip** (D42)<br>
-Repositories: <https://github.com/The-Dorkknight/twoo-step-cad-toolbox> (current) and <https://github.com/The-Dorkknight/stl2step> (frozen) · document version 1.27 (4 December 2026: D46, OpenSCAD install, AppImage start and related-file scan) · version 1.26 (1 December 2026, night: D45, IGES, BREP and wrapped STEP read into STEP by a new plug-in) · version 1.25 (1 December 2026, night: D44, an experimental set of three opt-ins: tilted cones, thread handling, a turned-part route; Classic fixes) · version 1.24 (1 December 2026, evening: no new method; four blindspot meshes measured: a thread, a shelled housing, a tilted countersink, a gear) · version 1.23 (1 December 2026, later: D43, cone recognition from facet bands, asked about before a conversion; one figure) · version 1.22 (1 December 2026: D42, a volume guard with a tolerance-derived band and a strict two-way outline check with per-chord sag) · version 1.21 (30 November 2026: D41, add-on plug-ins installed and updated from a zip, a hand-dropped add-on rescued from the tidy-up, and a 3MF reader with no lxml) · version 1.20 (29 November 2026, later: D37–D40, the Unslice lessons built: alive lines before silent steps and reductions that stay closed, prismatic parts as slabs, cylinders found from sections, a Douglas-Peucker loft picker; one figure) · version 1.19 (29 November 2026: no new method; the lessons from building Unslice, the G-code to STL and STEP plug-in, recorded as research and turned into the project's to-do list) · version 1.18 (25 November 2026: D36, a skin over a surface texture's peaks, and ragged vent walls made flat, both optional) · version 1.17 (24 November 2026, night: D35 extended, a hard stop for a step that never ends, and healing a sliver face lost in the file) · version 1.16 (24 November 2026, evening: D35, a mesher that never stops, and clean-up after a stopped job) · version 1.15 (24 November 2026, afternoon: D34, lofting stretches of a scan, a bench) · version 1.14 (24 November 2026, afternoon: cavities in the OpenSCAD converter) · version 1.13 (24 November 2026, midday: sealed cavities, and seam lines on CAD meshes) · version 1.12 (24 November 2026, morning: seam lines, and the failed swept face that left the S99 grip as triangles) · version 1.11 (24 November 2026: the area rule that threw away small faces; a facet-patch post-process, crease-weighted cuts and 3 pieces measured and not kept) · version 1.10 (20 November 2026, evening: D32 corrected after its first real run, on S99, which would not sew back together; D33 added, files left over from an older version) · version 1.9 (20 November 2026: D32 added, slicing a big mesh into pieces, converting them side by side, sewing them back, and a bench for it) · version 1.8 (20 November 2026: D31 added, the real S99 scan at last: its result was good and the report and picture of it were wrong, faces OpenCASCADE would not draw) · version 1.7 (19 November 2026: D29–D30 added, edge-keeping smoothing of scans with real edges pinned, the scan test by the tilt of neighbouring triangles, the question before a scan is converted, and what the benchmarks found) · version 1.6 (19 November 2026: D26–D28 added, why a closed scan was still slow, the progress line that survives a locked interpreter, where the time went and a failed experiment; one figure) · version 1.5 (18 November 2026: D20–D25 added, 3D scans, the SolidCraft link and two ideas; four figures; section 0's running joke retired) · version 1.4 (11 November 2026: a measured correction under D16, Intel graphics; the cat-like test mesh's size corrected in D18 and section 6: 64,950 triangles, not 82,000) · version 1.3 (2 November 2026, evening: D18 and D19 added, Figure 3 redrawn with today's status, sections 6 and 7 updated) · version 1.2 (2 November 2026: figures and screenshots added; D16 and D17 added; sections 4, 5, 6 and 7 updated) · D1–D15 are unchanged from 24 October 2026
+First published 23 October 2026 · describes EVERYTHING to solid **0.10.2-wip** (D1–D15) and its successor Twoo STEP CAD Toolbox **0.11.1-wip** to **0.12.6-wip** (D16–D50)<br>
+Repositories: <https://github.com/The-Dorkknight/twoo-step-cad-toolbox> (current) and <https://github.com/The-Dorkknight/stl2step> (frozen)<br>
+**Version 1.31** · 8 December 2026 · the changes in every version are listed in [section 8](#8-version-history)
 
 *Written with AI assistance (Claude, from Anthropic). Every number in it was measured by the project's own code
 on a 2-core Linux test machine unless it says otherwise. Not legal advice.*
@@ -17,7 +18,7 @@ EVERYTHING to solid is a free (non-commercial), offline program that turns an ST
 triangles, into a STEP solid, which is the kind of file a CAD program can edit: true planes, cylinders, spheres,
 surfaces of revolution and smooth NURBS patches, closed into one watertight body. This paper puts every method the
 program uses, with its parameters and its variants, into the public record, so that nobody can later patent them
-and stop people using them. It covers forty disclosures. The largest are:
+and stop people using them. It covers fifty disclosures. The largest are:
 
 - a **quad-patch engine for organic shapes**: lay the mesh out as quads, turn every quad edge into a curve on the
   mesh, fill every quad with a Coons patch, then fit the insides of all patches to the mesh at once in one
@@ -53,6 +54,23 @@ and stop people using them. It covers forty disclosures. The largest are:
 - (version 1.20) **a prismatic part as a stack of extruded slabs** (D38) and **cylinders found from cross-sections** before the
   flat-face search (D39): a block with a hole went from 58 faces to 7; reductions that stay closed and a line before every
   silent step (D37); a Douglas-Peucker loft section picker (D40).
+- (version 1.31) **the golf ball** (D50): a sphere face around a pole was read back from STEP as the whole sphere minus its patch; the part came out wrapped in a ball
+  while every check passed. A new round-trip check measures curved faces against the mesh.
+- (version 1.30) **a bug report from building a plug-in, answered** (D49): a plug-in with no tab of its own now gets the page's per-kind
+  behaviour (the 3D viewer no longer opens on an STL), bodies can be chosen through a plug-in's own hooks, and three claims the log
+  made about time and scans were made honest.
+- (version 1.29) **choosing bodies before converting, in every tool**: the unticked bodies are left out of the input file (a mesh's connected
+  pieces, a CAD file's solids), so each tool just gets a smaller job; listing took 0.7 s for 246,000 triangles in 12 bodies; a crash on meshes
+  with two or more bodies was found and fixed on the way (D48).
+- (version 1.28) **STL out and bodies left out in the OpenSCAD converter**: the STL is cut from the exact model's true surfaces at a
+  chosen distance (0.1, 0.02 or 0.005 mm), so a round hole prints rounder than OpenSCAD's own facets; separate bodies are numbered in a
+  fixed order, shown as small pictures and left out by tick box, and the model is built once for both steps (D47).
+- (version 1.27) **an OpenSCAD that will not start, made to start**: AppImages told to unpack themselves, installs offered from
+  least to most trust (no admin password unless the person chooses it), and a scan that finds the other model files a model
+  needs through `use`/`include` chains and modules called but never declared (D46).
+- (version 1.26) **IGES, BREP and wrapped STEP read into a clean, sewn STEP solid** by a new plug-in (D45).
+- (version 1.25) **an experimental set of three opt-ins**, tilted cones, thread handling and a turned-part route, each with
+  the Classic engine as the fallback (D44).
 - (version 1.23) **cones recognised from bands of facets** (same angle to an axis, radius linear in height, full ring,
   sharp ends) and written as true cones: a countersunk plate went from 103 faces to 8 (D43).
 - (version 1.22) a **volume band derived from the tolerance** with an inside-out check and a faceted fallback, and a
@@ -1601,6 +1619,50 @@ surface; profile cut-points not built. Details: [EXPERIMENTAL_SET.md](EXPERIMENT
 
 **Limits.** No real OpenSCAD was reachable from the build machine, so the AppImage unpack, Flatpak, pkexec, Homebrew and winget paths are untested on real systems; the AppImage on offer is 2021.01.
 
+### D47. STL out, and leaving bodies out, in the OpenSCAD converter (0.12.3; paper version 1.28, 6 December 2026)
+
+**Problem.** A model made in OpenSCAD is often meant to be printed, not machined, and a model that holds several separate parts (a plate of parts, a test jig and its pins) is often wanted with some of them left out. The converter wrote only a STEP of everything.
+
+**Method.** The exact model is built once. The STEP and an optional binary STL are both written from it; the STL cuts the true surfaces into triangles so that no flat triangle sits more than 0.1, 0.02 or 0.005 mm from the surface (never finer than a thousandth of the part's size; the mesher's smallest element is twice that distance so a sliver face cannot hold it up). The result's solids are the bodies, numbered left to right, front to back, bottom to top so the numbers repeat; a list shows each as a small shaded picture drawn in the page from a coarse cut, with size, volume and face count and a tick box. The built shape is kept (with the modification time of every file the model uses) so listing and converting build once, and a changed model or setting makes the list out of date and the page says so instead of leaving out the wrong body.
+
+**Measured.** A bar, a cylinder and a sphere: three bodies in order; the STL is binary, closed and the right size; fine has more than three times the triangles of draft; leaving the cylinder out removes it from both files and the volume matches. Details: [OPENSCAD_STL_BODIES.md](OPENSCAD_STL_BODIES.md).
+
+**Limits.** A body is a connected piece of solid; parts that touch are one body. Checked closed by the app's own test, not by a slicer, and not on a model made by a real OpenSCAD (none reachable from the build machine).
+
+### D48. Choosing bodies before converting, in every tool (0.12.4; paper version 1.29, 8 December 2026)
+
+**Problem.** The OpenSCAD converter (D47) could list a model's separate bodies and leave some out. The other tools (mesh to STEP, CAD to STEP, Jetwash) take files that often hold several parts too (a plate of parts, a scanned bench with its clutter, an assembly), and a person often wants only some of them, without paying for a conversion of the rest.
+
+**Method.** Instead of teaching every tool to skip bodies, the unticked bodies are removed from the *input file* before the tool starts. A mesh is cut into connected pieces (corners at the same place are joined, then one sparse-graph pass); a CAD file is cut into its solids (or shells, for a surface model). The pieces are numbered by bounding-box corner (left to right, front to back, bottom to top), listed with a size, a volume and a coarse picture, and the kept ones are written back as a binary STL or a STEP. Nothing is repaired, sewn or fitted to list them. A list that belongs to another file, or a file that changed since it was listed, is refused with a sentence.
+
+![The Bodies card on the Convert, CAD and Jetwash tabs: three bodies listed as small pictures, the middle one unticked](images/bodies_all_tools.webp)
+
+*The same card on three tabs (mesh, CAD, Jetwash): three bodies, the middle one unticked, so it is left out of the file before the tool starts.*
+
+**Measured.** Listing and filtering each took 0.2 s for 82,000 triangles in one body and 0.7 s for 246,000 triangles in 12 bodies. Three boxes as a mesh and as a STEP list in the same order with the right volumes (500, 216 and 192 mm³); leaving one out gives a file of two; the three tabs converted without the unticked body in a real browser. A bug that predates this was found on the way: faceted mode stopped on any mesh with two or more separate bodies (a type mismatch on a compound); it is fixed. Details: [BODIES_ALL_TOOLS.md](BODIES_ALL_TOOLS.md).
+
+**Limits.** A body is a connected piece, so parts that touch are one body. Colours and assembly structure of a STEP are dropped from the kept bodies. Not tried on a large real assembly or a real scan with thousands of specks (over 400 bodies, the page says to convert the whole file).
+
+### D49. A bug report from building a plug-in (0.12.5; paper version 1.30, 8 December 2026)
+
+**Problem.** While building the Unslice plug-in, seven problems were written up as a report: four in the plug-in contract (read in the source, one reproduced in a browser) and three in the surface fitter (from one over-an-hour log of a whole print plate).
+
+**Method.** The four contract issues share one cause: the page builder only filled its per-kind lists from plug-ins that have a tab. It now walks every plug-in with a kind and gives a tab-less one the tab it names (`[web] joins`) or the tab of the first plug-in it requires. A manifest `[bodies]` section lets a plug-in bring its own lister and filter, or say it handles `exclude` itself, which replaced a hard-coded plug-in name in the server. The command-line body flags are offered only where they can work. For the fitter: the log now says what the time budget covers (the fitting passes, not the sewing that follows); the sewing estimate grows with the cube above 20,000 faces (6.7 s at 20,480 faces as measured, 75 s at 45,785, where it said 29 s) and no longer promises "it has not hung" there; and dropping a few specks (under 1 % of the triangles) from a closed mesh is no longer counted as proof of a 3D scan.
+
+**Measured.** The STL-only result of a tab-less sibling plug-in no longer opens the viewer (HTTP 400 before); the queue's Show goes to the right tab; a plug-in with its own hooks lists and filters a G-code input the shared code refuses; a closed sphere with one 0.1 mm speck stays "not a scan", a sphere with a hole still is one. Details: [BUG_REPORT_UNSLICE.md](BUG_REPORT_UNSLICE.md).
+
+**Limits.** Counting face building and sewing against the time budget was not changed (it would change what every saved budget means). The sewing curve above 20,000 faces is a safer guess, not a new measurement; the slow laptop in the report was not available. The Unslice plug-in itself is not in this repository.
+
+### D50. The golf ball: a sphere face read back as its own complement (0.12.6; paper version 1.31, 8 December 2026)
+
+**Problem.** A tape dispenser (7,450 triangles) came out wrapped in a ball below the top of its curved lip, in two versions of the converter.
+
+**Method.** Two patches of the rounded lip were fitted as spheres centred on the part's axis. Each face was right in memory (area 300 mm², matching the mesh). After the STEP write and read-back each came back as the whole sphere minus the patch (61,267 mm² of a 61,400 mm² sphere): a face outlined by one loop around a sphere's pole is the same loop for the patch and its complement. The result was closed, valid, drawable and covered the mesh; the existing checks (drawn area against exact area, coverage of the mesh by the surface, deviation measured from the mesh to the surface) all pass for a surface that is too big. Only the volume check noticed (+2,401 %), and it warns. The new check samples every curved face of the read-back shape and measures it against the mesh; a face lying away from it is blamed on its region, which becomes exact facets.
+
+**Measured.** Volume against the mesh: +2,401 % before, +0.06 % after; 9 faces rebuilt as facets; maximum deviation 0.23 mm (was 0.29 mm); 96 s against 76 s on two cores. A unit test builds the situation directly. Details: [GOLF_BALL.md](GOLF_BALL.md).
+
+**Limits.** The log supplied was from the Ladder engine, which on the build machine gave no ball; the default engine gave the ball and is what was fixed. The sphere is replaced by facets, not kept exact. The volume check still only warns by default.
+
 ## 4. The free research, in one place
 
 The project's research is published in full, with every source link, in `docs/research/`. The reports were written
@@ -1650,7 +1712,12 @@ findings, including the ideas that turned out to be bad, because bad ideas are p
 - **[BATCH_A.md](BATCH_A.md)**, **[SLAB_ROUTE.md](SLAB_ROUTE.md)**, **[CYLINDER_WITNESS.md](CYLINDER_WITNESS.md)**,
   **[LOFT_PICKER.md](LOFT_PICKER.md)** (v1.20): D37–D40 built from the Unslice lessons, every measurement and every
   failure on the way (a witnessed sphere, the knob at 1,021 faces).
-- **[OPENSCAD_SETUP.md](OPENSCAD_SETUP.md)** (v1.27): D46.\n- **[CAD_FORMATS.md](CAD_FORMATS.md)** (v1.26): D45.
+- **[OPENSCAD_STL_BODIES.md](OPENSCAD_STL_BODIES.md)** (v1.28): D47.
+- **[BODIES_ALL_TOOLS.md](BODIES_ALL_TOOLS.md)** (v1.29): D48.
+- **[BUG_REPORT_UNSLICE.md](BUG_REPORT_UNSLICE.md)** (v1.30): D49.
+- **[GOLF_BALL.md](GOLF_BALL.md)** (v1.31): D50.
+- **[OPENSCAD_SETUP.md](OPENSCAD_SETUP.md)** (v1.27): D46.
+- **[CAD_FORMATS.md](CAD_FORMATS.md)** (v1.26): D45.
 - **[EXPERIMENTAL_SET.md](EXPERIMENTAL_SET.md)** (v1.25): D44.
 - **[CONE_RECOGNITION.md](CONE_RECOGNITION.md)** (v1.23): D43; and **[OUTSTANDING_FIXES.md](OUTSTANDING_FIXES.md)**, the ranked fix list behind it.
 - **[VOLUME_GUARD.md](VOLUME_GUARD.md)** (v1.22): D42, what was already there, the two checks, the cone they found.
@@ -1743,7 +1810,12 @@ Twoo STEP CAD Toolbox is the same maths as EVERYTHING to solid 0.10.2-wip in a n
   exact faces on the sharp or turned regions, joined along shared curves (first measured in version 1.3, D19); a hard time ceiling by killable child
   processes; per-island slab lofts for turned parts with no findable axis.
 - The plug-ins for FreeCAD and Fusion were tested against stand-ins, not in the real programs.
-- (v1.27) **D46:** untested with a real OpenSCAD; the install paths other than the download page were checked by stand-ins only.\n- (v1.26) **D45:** synthetic parts written by OpenCASCADE only; no real-world IGES yet; colours and assemblies are dropped.
+- (v1.31) **D50:** not reproduced on the Ladder route; the sphere is replaced by facets; the volume check still only warns.
+- (v1.30) **D49:** the sewing curve above 20,000 faces is a safer guess, not a measurement; the budget still does not count sewing.
+- (v1.29) **D48:** not tried on a large real assembly or a scan with thousands of specks; touching parts are one body; STEP colours and structure are dropped.
+- (v1.28) **D47:** not run on a model made by a real OpenSCAD; the STL was checked closed by the app, not by a slicer; parts that touch are one body.
+- (v1.27) **D46:** untested with a real OpenSCAD; the install paths other than the download page were checked by stand-ins only.
+- (v1.26) **D45:** synthetic parts written by OpenCASCADE only; no real-world IGES yet; colours and assemblies are dropped.
 - (v1.25) **D44:** synthetic parts; thread detection tested on one rod (single-start, centred), the thread is kept as facets, not a helical surface; Classic's thread time (1,070 s) was measured beside other jobs and differs from earlier 45–80 s runs for an unexplained reason; profile cut-points not built.
 - (v1.24) **Blindspots (BLINDSPOTS.md):** four synthetic parts, three timed runs each, no converter change. A threaded rod takes
   45–80 s and ends as 640 facet regions on every engine; Classic leaves 6 faces of a shelled housing as facets; tilted
@@ -1793,9 +1865,45 @@ Twoo STEP CAD Toolbox is the same maths as EVERYTHING to solid 0.10.2-wip in a n
 ## 7. How to cite this
 
 Armstrong, M. (2026). *SOLID evidence: a defensive publication of how EVERYTHING to solid turns triangle meshes into
-CAD solids, with all the free research behind it.* Version 1.20, 29 November 2026 (first published as version 1.0, 23 October 2026; D1–D15 unchanged since version 1.1, 24 October 2026).
+CAD solids, with all the free research behind it.* Version 1.31, 8 December 2026 (first published as version 1.0, 23 October 2026; D1–D15 unchanged since version 1.1, 24 October 2026).
 <https://github.com/The-Dorkknight/twoo-step-cad-toolbox/blob/main/docs/research/SOLID_EVIDENCE.md>
 (The first version was published at <https://github.com/The-Dorkknight/stl2step/blob/main/docs/research/SOLID_EVIDENCE.md>, now frozen.)
+
+---
+
+## 8. Version history
+
+- Version 1.31 (8 December 2026: D50, the golf ball: a sphere face read back as its own complement)
+- Version 1.30 (8 December 2026: D49, a bug report from building a plug-in, answered)
+- Version 1.29 (8 December 2026: D48, choosing bodies before converting, in every tool)
+- Version 1.28 (6 December 2026: D47, STL out and bodies left out in the OpenSCAD converter)
+- Version 1.27 (4 December 2026: D46, OpenSCAD install, AppImage start and related-file scan)
+- Version 1.26 (1 December 2026, night: D45, IGES, BREP and wrapped STEP read into STEP by a new plug-in)
+- Version 1.25 (1 December 2026, night: D44, an experimental set of three opt-ins: tilted cones, thread handling, a turned-part route; Classic fixes)
+- Version 1.24 (1 December 2026, evening: no new method; four blindspot meshes measured: a thread, a shelled housing, a tilted countersink, a gear)
+- Version 1.23 (1 December 2026, later: D43, cone recognition from facet bands, asked about before a conversion; one figure)
+- Version 1.22 (1 December 2026: D42, a volume guard with a tolerance-derived band and a strict two-way outline check with per-chord sag)
+- Version 1.21 (30 November 2026: D41, add-on plug-ins installed and updated from a zip, a hand-dropped add-on rescued from the tidy-up, and a 3MF reader with no lxml)
+- Version 1.20 (29 November 2026, later: D37–D40, the Unslice lessons built: alive lines before silent steps and reductions that stay closed, prismatic parts as slabs, cylinders found from sections, a Douglas-Peucker loft picker; one figure)
+- Version 1.19 (29 November 2026: no new method; the lessons from building Unslice, the G-code to STL and STEP plug-in, recorded as research and turned into the project's to-do list)
+- Version 1.18 (25 November 2026: D36, a skin over a surface texture's peaks, and ragged vent walls made flat, both optional)
+- Version 1.17 (24 November 2026, night: D35 extended, a hard stop for a step that never ends, and healing a sliver face lost in the file)
+- Version 1.16 (24 November 2026, evening: D35, a mesher that never stops, and clean-up after a stopped job)
+- Version 1.15 (24 November 2026, afternoon: D34, lofting stretches of a scan, a bench)
+- Version 1.14 (24 November 2026, afternoon: cavities in the OpenSCAD converter)
+- Version 1.13 (24 November 2026, midday: sealed cavities, and seam lines on CAD meshes)
+- Version 1.12 (24 November 2026, morning: seam lines, and the failed swept face that left the S99 grip as triangles)
+- Version 1.11 (24 November 2026: the area rule that threw away small faces; a facet-patch post-process, crease-weighted cuts and 3 pieces measured and not kept)
+- Version 1.10 (20 November 2026, evening: D32 corrected after its first real run, on S99, which would not sew back together; D33 added, files left over from an older version)
+- Version 1.9 (20 November 2026: D32 added, slicing a big mesh into pieces, converting them side by side, sewing them back, and a bench for it)
+- Version 1.8 (20 November 2026: D31 added, the real S99 scan at last: its result was good and the report and picture of it were wrong, faces OpenCASCADE would not draw)
+- Version 1.7 (19 November 2026: D29–D30 added, edge-keeping smoothing of scans with real edges pinned, the scan test by the tilt of neighbouring triangles, the question before a scan is converted, and what the benchmarks found)
+- Version 1.6 (19 November 2026: D26–D28 added, why a closed scan was still slow, the progress line that survives a locked interpreter, where the time went and a failed experiment; one figure)
+- Version 1.5 (18 November 2026: D20–D25 added, 3D scans, the SolidCraft link and two ideas; four figures; section 0's running joke retired)
+- Version 1.4 (11 November 2026: a measured correction under D16, Intel graphics; the cat-like test mesh's size corrected in D18 and section 6: 64,950 triangles, not 82,000)
+- Version 1.3 (2 November 2026, evening: D18 and D19 added, Figure 3 redrawn with today's status, sections 6 and 7 updated)
+- Version 1.2 (2 November 2026: figures and screenshots added; D16 and D17 added; sections 4, 5, 6 and 7 updated)
+- D1–D15 are unchanged from 24 October 2026
 
 ---
 

@@ -25,7 +25,7 @@ function fmt(n){return n>1e6?(n/1e6).toFixed(1)+' MB':(n/1e3).toFixed(0)+' kB'}
 async function upload(which,file){
   const f=$('f-'+which);f.textContent='Uploading '+file.name+'…';$('b-'+which).disabled=true;
   try{const r=await fetch('/api/upload?name='+encodeURIComponent(file.name),{method:'POST',headers:{'X-Token':TOKEN},body:file});const j=await r.json();if(!r.ok)throw new Error(j.error);
-    sel[which]=j.id;f.textContent=j.name+' ('+fmt(j.size)+')';$('b-'+which).disabled=false;if(UPLOADED[which])UPLOADED[which]()}
+    sel[which]=j.id;f.textContent=j.name+' ('+fmt(j.size)+')';$('b-'+which).disabled=false;bpFile(which);if(UPLOADED[which])UPLOADED[which]()}
   catch(e){f.textContent='Upload failed: '+e.message}}
 function hookDrop(which,accept){const d=$('d-'+which);
   d.onclick=()=>{const p=$('pick');p.accept=accept;p.onchange=()=>{if(p.files[0])upload(which,p.files[0]);p.value=''};p.click()};
@@ -34,7 +34,7 @@ function hookDrop(which,accept){const d=$('d-'+which);
 // ---- SolidCraft link: take the selected mesh body out of a running SolidCraft / send a STEP back
 async function scFetch(which){const f=$('f-'+which);f.textContent='Asking SolidCraft for the selected body…';
   try{const j=await api('/api/solidcraft/fetch',{});sel[which]=j.id;f.textContent=j.name+' from SolidCraft ('+fmt(j.size)+')'+(j.note||'');
-    $('b-'+which).disabled=false;if(UPLOADED[which])UPLOADED[which]()}catch(e){f.textContent=e.message}}
+    $('b-'+which).disabled=false;bpFile(which);if(UPLOADED[which])UPLOADED[which]()}catch(e){f.textContent=e.message}}
 async function scSend(btn,jid){const t=btn.textContent;btn.disabled=true;btn.textContent='Sending…';
   try{const j=await api('/api/solidcraft/send/'+jid,{});btn.textContent='In SolidCraft as “'+j.component+'”'}
   catch(e){btn.disabled=false;btn.textContent=t;let m=btn.parentNode.querySelector('.scmsg');
@@ -70,6 +70,7 @@ function startAtVal(){const w=$('when').value;if(w==='now')return null;const d=n
 function fmtClock(ts){return new Date(ts*1000).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'})}
 async function start(which,kind,params){
   const log=$('log-'+which),btn=$('b-'+which);
+  if(BP[which]){const x=bpParams(which);if(x===false){log.textContent='The list of bodies belongs to another file. List the bodies again, or convert without the list.';return}if(x.bad){log.textContent=x.bad;return}Object.assign(params,x)}
   let jid;try{jid=(await api('/api/run',{kind,file:sel[which],params,start_at:which==='conv'?startAtVal():null})).job}catch(e){log.textContent=e.message;return}
   watch(which,jid);qTick()}
 function watch(which,jid){
@@ -89,10 +90,11 @@ function watch(which,jid){
       ((j.power&&j.power.length)?' · ⚠ '+j.power.join(' '):'');
     if(j.state==='done'){JOBS_ALIVE=false;$('x-'+which).classList.add('hide');$('al-'+which).textContent='';res.style.display='block';
       res.innerHTML='<b>Done</b> — saved as <code>'+esc(j.saved_to)+'</code><pre>'+esc(j.summary)+'</pre>'+
-       '<a class="btn" style="text-decoration:none" href="/api/download/'+jid+'?t='+TOKEN+'">Download '+esc(j.filename)+'</a> '+
+       (/\.stl$/i.test(j.saved_to||'')?'':'<a class="btn" style="text-decoration:none" href="/api/download/'+jid+'?t='+TOKEN+'">Download '+esc(j.filename)+'</a> ')+
+       (j.stl_saved?'<a class="btn" style="text-decoration:none" href="/api/download/'+jid+'?what=stl&t='+TOKEN+'">Download the STL</a> ':'')+
        (j.labelled_saved?'<a class="btn2" style="text-decoration:none" href="/api/download/'+jid+'?what=labels&t='+TOKEN+'">Download the hardpoint STL</a> ':'')+
        '<button class="btn2" onclick="api(\'/api/reveal/'+jid+'\',{})">Show in folder</button> '+
-       (/\.(step|stp)$/i.test(j.filename)?'<button class="btn2" onclick="scSend(this,\''+jid+'\')" title="Insert this STEP into the SolidCraft that is running on this computer, as a new component (needs Preferences › Assistant › Agents through MCP › Let AI agents connect turned on in SolidCraft)">Send to SolidCraft</button> ':'')+
+       (/\.(step|stp)$/i.test(j.filename)&&!/\.stl$/i.test(j.saved_to||'')?'<button class="btn2" onclick="scSend(this,\''+jid+'\')" title="Insert this STEP into the SolidCraft that is running on this computer, as a new component (needs Preferences › Assistant › Agents through MCP › Let AI agents connect turned on in SolidCraft)">Send to SolidCraft</button> ':'')+
        (NO_PREVIEW.includes(j.kind)?'':'<button class="btn2" onclick="view3d(\''+jid+'\','+(NO_ORIG.includes(j.kind))+')">Preview 3D</button>');if(!NO_PREVIEW.includes(j.kind))view3d(jid,NO_ORIG.includes(j.kind));return}
     if(j.state==='error'){JOBS_ALIVE=false;$('x-'+which).classList.add('hide');$('al-'+which).textContent='';res.style.display='block';res.className='result err';res.innerHTML='<b>Failed:</b> '+esc(j.error||'')+'<br><button class="btn2" style="margin-top:8px" onclick="viewDiag(\''+jid+'\')">Show the diagnostic code</button>';return}
     setTimeout(poll,400)};
@@ -203,3 +205,52 @@ function viewDiag(jid){V.job=jid;$('viewer').style.display='flex';$('v-res').sty
 function discOk(){try{localStorage.setItem('tostep-agreed','1')}catch(e){}$('disc').style.display='none'}
 (function(){let ok=false;try{ok=localStorage.getItem('tostep-agreed')==='1'}catch(e){}if(!ok)$('disc').style.display='flex'})();
 async function quitApp(){try{await api('/api/quit',{})}catch(e){}document.body.innerHTML='<main><div class="card"><h2>Twoo STEP CAD Toolbox has stopped</h2><p>You can close this tab. Start the app again from its folder.</p></div></main>'}
+
+// ---- (0.12.4) choose bodies before converting, for any tab whose input is a mesh or a CAD file.
+// The unticked bodies are left out of the INPUT on the server, so every tool simply gets a smaller job.
+const BP={};
+function bpMount(which,what){const go=$('b-'+which);if(!go||BP[which])return;const card=go.closest('.card');
+  const d=document.createElement('div');d.className='card';d.id='bp-'+which;
+  d.innerHTML='<h2>Bodies</h2><p class="hint" style="margin:0 0 8px">A file with several separate parts can be converted with some of them left out. List the bodies, untick the ones you do not want, then '+esc(what)+'. It only looks at the file (no repair or conversion), and nothing is unticked until you do it.</p>'
+   +'<div class="row" style="margin-top:0"><button class="btn2" id="bp-b-'+which+'" disabled>List the bodies…</button><span class="hint" id="bp-s-'+which+'"></span></div>'
+   +'<div class="row hide" id="bp-bar-'+which+'"><button class="btn2" data-m="all">Keep all</button><button class="btn2" data-m="none">Keep none</button><button class="btn2" data-m="inv">Swap</button><span class="hint" id="bp-c-'+which+'"></span></div>'
+   +'<div id="bp-g-'+which+'" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px"></div>';
+  card.parentNode.insertBefore(d,card);BP[which]={list:null,file:null,count:0,busy:false};
+  $('bp-b-'+which).onclick=()=>bpList(which);
+  for(const b of $('bp-bar-'+which).querySelectorAll('button'))b.onclick=()=>bpSet(which,b.dataset.m);
+  if(sel[which])bpFile(which)}
+function bpFile(which){const B=BP[which];if(!B)return;B.list=null;B.file=null;$('bp-g-'+which).innerHTML='';$('bp-bar-'+which).classList.add('hide');
+  $('bp-s-'+which).textContent='';$('bp-b-'+which).disabled=!sel[which]}
+async function bpList(which){const B=BP[which];if(!B||!sel[which]||B.busy)return;const fid=sel[which],st=$('bp-s-'+which),btn=$('bp-b-'+which);
+  B.busy=true;btn.disabled=true;B.list=null;$('bp-g-'+which).innerHTML='';$('bp-bar-'+which).classList.add('hide');st.textContent='Looking through the file…';
+  try{await api('/api/bodies/start',{file:fid});
+   for(;;){await new Promise(r=>setTimeout(r,700));const j=await api('/api/bodies/state',{});
+    if(j.done){if(j.error){st.textContent=j.error;break}
+     B.list=j.bodies.map(b=>Object.assign(b,{keep:true}));B.file=fid;B.count=j.count;bpDraw(which);break}}}
+  catch(e){st.textContent=e.message}B.busy=false;btn.disabled=!sel[which]}
+function bpB64(b){const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Float32Array(u.buffer)}
+function bpThumb(cv,b64){const T=bpB64(b64),n=T.length/9,W=cv.width,H=cv.height,c=cv.getContext('2d');c.clearRect(0,0,W,H);
+  const cz=Math.cos(-0.6),sz=Math.sin(-0.6),cx=Math.cos(-1.0),sx=Math.sin(-1.0),P=new Float32Array(T.length),D=[];
+  for(let i=0;i<T.length;i+=3){const x=T[i],y=T[i+1],z=T[i+2],x1=x*cz-y*sz,y1=x*sz+y*cz,y2=y1*cx-z*sx,z2=y1*sx+z*cx;P[i]=x1;P[i+1]=z2;P[i+2]=y2}
+  let mnx=1e9,mxx=-1e9,mny=1e9,mxy=-1e9;for(let i=0;i<T.length;i+=3){mnx=Math.min(mnx,P[i]);mxx=Math.max(mxx,P[i]);mny=Math.min(mny,P[i+1]);mxy=Math.max(mxy,P[i+1])}
+  const k=0.9*Math.min(W/(mxx-mnx||1),H/(mxy-mny||1)),ox=W/2-k*(mnx+mxx)/2,oy=H/2+k*(mny+mxy)/2;
+  for(let t=0;t<n;t++){const a=t*9,ax=P[a],ay=P[a+1],az=P[a+2],bx=P[a+3],by=P[a+4],bz=P[a+5],qx=P[a+6],qy=P[a+7],qz=P[a+8];
+   const nx=(by-ay)*(qz-az)-(bz-az)*(qy-ay),ny=(bz-az)*(qx-ax)-(bx-ax)*(qz-az),nz=(bx-ax)*(qy-ay)-(by-ay)*(qx-ax),l=Math.hypot(nx,ny,nz)||1;
+   D.push([(az+bz+qz)/3,t,(nx*0.35+ny*0.6+nz*0.7)/l])}
+  D.sort((p,q)=>p[0]-q[0]);
+  for(const[,t,sh]of D){const a=t*9,v=Math.max(0.25,Math.min(1,0.45+0.55*Math.abs(sh)));c.fillStyle='rgb('+Math.round(70*v)+','+Math.round(120*v)+','+Math.round(215*v)+')';c.strokeStyle=c.fillStyle;c.lineWidth=0.6;
+   c.beginPath();c.moveTo(ox+k*P[a],oy-k*P[a+1]);c.lineTo(ox+k*P[a+3],oy-k*P[a+4]);c.lineTo(ox+k*P[a+6],oy-k*P[a+7]);c.closePath();c.fill();c.stroke()}}
+function bpDraw(which){const B=BP[which],L=B.list,g=$('bp-g-'+which);g.innerHTML='';$('bp-bar-'+which).classList.toggle('hide',L.length<2);
+  $('bp-s-'+which).textContent=L.length===1?'This file is one single body, so there is nothing to leave out.':L.length+' separate bodies. Untick the ones to leave out.';
+  L.forEach(b=>{const d=document.createElement('label');d.style.cssText='display:block;border:1px solid var(--line);border-radius:8px;padding:6px;cursor:pointer;text-align:center';
+   const cv=document.createElement('canvas');cv.width=150;cv.height=100;cv.style.cssText='width:100%;height:auto;background:var(--bg);border-radius:5px';
+   const sz=b.size.map(x=>+x.toFixed(x<10?2:1)).join(' × ');
+   d.innerHTML='<div><input type="checkbox" '+(b.keep?'checked':'')+'> <b>Body '+b.n+'</b></div>';d.insertBefore(cv,d.firstChild);
+   d.insertAdjacentHTML('beforeend','<div class="hint">'+sz+' mm<br>'+(b.volume>=1000?(b.volume/1000).toFixed(2)+' cm³':b.volume?b.volume.toFixed(1)+' mm³':'surface')+' · '+b.faces+' faces</div>');
+   const cb=d.querySelector('input');cb.onchange=()=>{b.keep=cb.checked;d.style.opacity=b.keep?1:0.4;bpCount(which)};d.style.opacity=b.keep?1:0.4;
+   if(b.tris)bpThumb(cv,b.tris);g.appendChild(d)});bpCount(which)}
+function bpSet(which,m){const B=BP[which];if(!B.list)return;B.list.forEach(b=>b.keep=m==='all'?true:m==='none'?false:!b.keep);bpDraw(which)}
+function bpCount(which){const L=BP[which].list||[],k=L.filter(b=>b.keep).length;$('bp-c-'+which).textContent=k+' of '+L.length+' kept'+(k===0?' — keep at least one':'')}
+// what start() adds to the job: false = the list belongs to another file
+function bpParams(which){const B=BP[which];if(!B||!B.list)return{};if(B.file!==sel[which])return false;
+  const out=B.list.filter(b=>!b.keep).map(b=>b.n);if(out.length===B.list.length)return{bad:'Every body is unticked, so there is nothing to convert. Keep at least one.'};return out.length?{exclude:out,exclude_of:B.count}:{}}

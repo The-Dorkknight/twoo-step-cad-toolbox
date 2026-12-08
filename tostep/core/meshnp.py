@@ -262,7 +262,10 @@ def _model(kind, n):
     if kind == "reduce":
         return n / 400_000.0
     if kind == "sew":
-        return n / 14_000.0 * max(1.0, n / 5_120.0)
+        t = n / 14_000.0 * max(1.0, n / 5_120.0)
+        if n > 20_000:      # (0.12.5) past 20,000 faces it grows faster than the square: 45,785 faces ran over 15 minutes on a slow laptop
+            t = max(t, 6.7 * (n / 20_480.0) ** 3)
+        return t
     if kind == "unify":
         return n / 25_000.0
     if kind == "fuse":
@@ -288,8 +291,14 @@ def silent(log, what, n, kind="reduce", unit="triangles"):
     s = estimate(kind, n)
     if log is not None and (s >= SILENT_MIN_S or os.environ.get("TOSTEP_SILENT_ALL") == "1"):
         lo = max(1, int(round(s)))
-        log(f"{what} ({int(n):,} {unit}): silent until it ends, about {lo} s on a recent computer, up to "
-            f"{SLOW_FACTOR * lo} s on an old laptop — it has not hung")
+        if kind == "sew" and n > 20_000:
+            log(f"{what} ({int(n):,} {unit}): silent until it ends, about {lo} s on a recent computer, up to "
+                f"{SLOW_FACTOR * lo} s on an old laptop. Sewing grows faster than the number of faces, so on a slow or "
+                "battery-limited computer it can take several times longer than that; if it does, it is still working "
+                "(the app stops it by itself if it really stops answering)")
+        else:
+            log(f"{what} ({int(n):,} {unit}): silent until it ends, about {lo} s on a recent computer, up to "
+                f"{SLOW_FACTOR * lo} s on an old laptop — it has not hung")
     return s
 
 

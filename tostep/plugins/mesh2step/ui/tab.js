@@ -117,3 +117,4 @@ function prePic(kind){   // flat face (left) and an organic bump (right): grey =
   b.onclick=()=>preApply(p.id);box.appendChild(b)}
  let first=PRESETS.default,base=PRESETS.default;try{first=localStorage.getItem('tostep-preset')||first;base=localStorage.getItem('tostep-preset-base')||base}catch(e){}
  if(first==='advanced')preApply(base);preApply(first)}
+bpMount('conv','convert');
