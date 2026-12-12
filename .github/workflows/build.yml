@@ -1,0 +1,32 @@
+# repo-pegboard-build-workflow
+# Made by Repo Pegboard 0.31.0-wip. Safe to edit; Repo Pegboard only replaces it if you ask.
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install what the repo lists
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then python -m pip install -r requirements.txt; else echo "No requirements.txt: nothing to install."; fi
+      - name: Does the code compile?
+        run: |
+          git ls-files '*.py' | grep -v -E '^(docs|tools)/' | xargs -r python -m py_compile
+      - name: Tests (a report; they only turn the build red in strict mode)
+        continue-on-error: true
+        run: |
+          if [ -d tests ]; then python -m unittest discover -s tests -t . ; else echo "No tests folder."; fi

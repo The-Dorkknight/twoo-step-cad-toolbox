@@ -1,0 +1,84 @@
+# repo-pegboard-build-workflow
+# Made by Repo Pegboard 0.31.0-wip. Safe to edit; Repo Pegboard only replaces it if you ask.
+name: Programs to download
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to attach the programs to, for example v0.1.0
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build for ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, label: Windows, file: twoo-step-cad-toolbox-Windows.exe}
+          - {os: macos-latest,   label: Mac,     file: twoo-step-cad-toolbox-Mac.zip}
+          # ubuntu-22.04 keeps the Linux program running on older systems; GitHub plans to retire it in March 2027
+          # (then change it to ubuntu-latest).
+          - {os: ubuntu-22.04,   label: Linux,   file: twoo-step-cad-toolbox-Linux}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PyInstaller and what the repo lists
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip pyinstaller
+          if [ -f requirements.txt ]; then python -m pip install -r requirements.txt; fi
+          if [ -f pyproject.toml ]; then python -m pip install . || echo "::warning::could not install the project itself"; fi
+      - name: Write the start file
+        shell: bash
+        run: |
+          printf 'from tostep.frontends.cli import main\nmain()\n' > pegboard_entry.py
+      - name: Build the program
+        shell: bash
+        run: |
+          SEP=":"; [ "${{ matrix.label }}" = "Windows" ] && SEP=";"
+          ARGS=""
+          ARGS="$ARGS --collect-submodules tostep --add-data tostep${SEP}tostep"
+          for d in assets static data templates icons images; do [ -d "$d" ] && ARGS="$ARGS --add-data $d${SEP}$d"; done
+          mkdir -p dist-out
+          if [ "${{ matrix.label }}" = "Mac" ]; then
+            pyinstaller --noconfirm  --name "twoo-step-cad-toolbox" $ARGS pegboard_entry.py
+            if [ -d "dist/twoo-step-cad-toolbox.app" ]; then ditto -c -k --keepParent "dist/twoo-step-cad-toolbox.app" "dist-out/${{ matrix.file }}"
+            else ditto -c -k --keepParent "dist/twoo-step-cad-toolbox" "dist-out/${{ matrix.file }}"; fi
+          else
+            pyinstaller --noconfirm --onefile  --name "twoo-step-cad-toolbox" $ARGS pegboard_entry.py
+            if [ "${{ matrix.label }}" = "Windows" ]; then cp "dist/twoo-step-cad-toolbox.exe" "dist-out/${{ matrix.file }}"
+            else cp "dist/twoo-step-cad-toolbox" "dist-out/${{ matrix.file }}"; fi
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.label }}
+          path: dist-out/*
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Attach them to the Release
+        run: |
+          cd out && sha256sum * > SHA256SUMS.txt && ls -l
+          cd ..
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "$TAG" --notes "Programs built by GitHub Actions."
+          gh release upload "$TAG" out/* --repo "$GITHUB_REPOSITORY" --clobber
