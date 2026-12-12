@@ -96,7 +96,10 @@ fi
 
 if ! cmp -s "$ROOT/requirements.txt" "$RT/req.txt"; then
   get_uv || exit 1
-  say "Installing libraries — about 500 MB the first time (1.5 GB on disk), please wait…"
+  say "Installing libraries — about 200 MB the first time (under 1 GB on disk), please wait…"
+  # 0.12.7: the full cadquery-ocp wheel (with VTK, ~640 MB nothing here uses) became cadquery-ocp-novtk. Both install the same
+  # `OCP` folder, so an older install's copy is removed first (VTK and matplotlib came only with it). Nothing to remove = no harm.
+  "$RT/uv" pip uninstall --python "$PY" --system --break-system-packages cadquery-ocp vtk matplotlib >/dev/null 2>&1 || true
   if ! "$RT/uv" pip install --python "$PY" --system --break-system-packages -r "$ROOT/requirements.txt"; then
     say "Installing the libraries failed. Check your internet connection and run this again."
     exit 1

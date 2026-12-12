@@ -1667,7 +1667,7 @@ def _face_samples(face, n=24):
     from OCP.BRepTools import BRepTools, BRepTools_WireExplorer
     from OCP.BRepAdaptor import BRepAdaptor_Curve2d
     from OCP.TopAbs import TopAbs_WIRE
-    from matplotlib.path import Path
+    from tostep.core.pip_even_odd import contains_points      # was matplotlib.path (0.12.7: not needed any more)
     try:
         u0, u1, v0, v1 = _S(BRepTools, "UVBounds")(face)
         loops = []
@@ -1683,13 +1683,13 @@ def _face_samples(face, n=24):
                 pts.extend((c2.Value(float(t)).X(), c2.Value(float(t)).Y()) for t in ts)
                 we.Next()
             if len(pts) >= 3:
-                loops.append(Path(np.array(pts)))
+                loops.append(np.array(pts))
         if not loops:
             return np.zeros((0, 3))
         g = np.stack(np.meshgrid(np.linspace(u0, u1, n), np.linspace(v0, v1, n)), -1).reshape(-1, 2)
         cnt = np.zeros(len(g), int)
-        for pth in loops:
-            cnt += pth.contains_points(g)
+        for loop in loops:
+            cnt += contains_points(loop, g)
         g = g[cnt % 2 == 1]
         surf = BRepAdaptor_Surface(face)
         return np.array([[q.X(), q.Y(), q.Z()] for q in (surf.Value(float(u), float(v)) for u, v in g)]).reshape(-1, 3)

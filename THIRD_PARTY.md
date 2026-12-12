@@ -6,7 +6,7 @@ The PolyForm Noncommercial licence in [LICENSE.md](LICENSE.md) covers **only the
 |---|---|---|
 | Python | runtime (downloaded privately) | <https://www.python.org/> |
 | uv | fetches Python and packages | <https://github.com/astral-sh/uv> |
-| cadquery-ocp / Open CASCADE Technology | STEP reading/writing, geometry, healing | <https://github.com/CadQuery/OCP> · <https://dev.opencascade.org/> |
+| cadquery-ocp-novtk / Open CASCADE Technology | STEP reading/writing, geometry, healing (the build without VTK, which nothing here uses; the Python module is still `OCP`) | <https://github.com/CadQuery/OCP> · <https://dev.opencascade.org/> |
 | trimesh | mesh loading | <https://github.com/mikedh/trimesh> |
 | NumPy, SciPy | numerics | <https://numpy.org/> · <https://scipy.org/> |
 | Shapely | 2D outline geometry | <https://github.com/shapely/shapely> |

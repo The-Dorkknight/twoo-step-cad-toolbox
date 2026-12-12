@@ -103,7 +103,7 @@ These are real and deliberate to leave alone in 0.11; each has a fix, listed so 
 | Environment variables carry the time ceiling to the converter (`TOSTEP_BUDGET`, `TOSTEP_MAX_FILLS`) | `perf.py` decides the ceiling, `engines.convert` reads it | Pass them in `Job.params` instead. |
 | `image2step/imagetosketch/` is a **copy** of the ImageToSketch library | It is also a product of its own | `tools/sync_imagetosketch.py` refreshes it; never edit it here. |
 | `scad2step/scad2step_core.py` is a copy of the SCAD2STEP engine | Same | Edit glue in `scad2step/bridge.py`, not the engine. |
-| Python 3.11–3.14 only | The CAD library (`cadquery-ocp`) ships wheels for those | The start files install 3.12 themselves; `cli.py` says so if run with another. |
+| Python 3.11–3.14 only | The CAD library (`cadquery-ocp-novtk`) ships wheels for those | The start files install 3.12 themselves; `cli.py` says so if run with another. |
 | Dependencies are ranges, not pins | They worked; the exact versions were never recorded on Mac/Windows | CI records the tested set per OS; pin once those runs exist (see `LTS_POLICY.md`). |
 | `web/app.js` treats the tabs `conv` and `wash` specially (on cancel/reset; only `conv` offers *Start later*) | The page grew from a one-tool page | A `[web] flags` table in the manifest: an additive contract-1 change when a third plug-in needs it (decision D12). |
 

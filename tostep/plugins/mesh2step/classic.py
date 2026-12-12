@@ -4232,7 +4232,7 @@ def _sampled_face_mesh(face, defl, max_points=24000):
         # which grid points the face contains: its wires as polygons in the parameter plane (every edge's 2D curve
         # sampled), then an even-odd test, vectorised. Asking OpenCASCADE's classifier point by point took minutes
         # on a face with 1,064 edges.
-        from matplotlib.path import Path
+        from tostep.core.pip_even_odd import contains_grid       # was matplotlib.path (0.12.7: not needed any more)
         from OCP.BRepAdaptor import BRepAdaptor_Curve2d
         from OCP.BRepTools import BRepTools_WireExplorer
         from OCP.TopAbs import TopAbs_REVERSED, TopAbs_WIRE
@@ -4252,12 +4252,9 @@ def _sampled_face_mesh(face, defl, max_points=24000):
                 polys.append(np.array(loop))
         if not polys:
             return None
-        uu, vv = np.meshgrid(us, vs, indexing="ij")
-        Q = np.c_[uu.ravel(), vv.ravel()]
-        flat = np.zeros(len(Q), bool)
+        inside = np.zeros((nu, nv), bool)           # the grid is regular, so each outline is scanned row by row (even-odd)
         for poly in polys:
-            flat ^= Path(poly).contains_points(Q)
-        inside = flat.reshape(nu, nv)
+            inside ^= contains_grid(poly, us, vs)
         pts = np.zeros((nu, nv, 3))
         for i, uc in enumerate(us):
             for j, vc in enumerate(vs):

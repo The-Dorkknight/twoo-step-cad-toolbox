@@ -46,7 +46,7 @@ With GitHub Desktop only: commit, push, then watch the **Actions** tab on github
 1. Change `requirements.txt` (one package at a time).
 2. Run the whole suite and `tools/golden.py` on at least Linux. If CI exists for macOS/Windows, wait for it.
 3. If any guarded number moves, **stop**: decide whether the new number is better, and write the reason in `benchmarks/golden.json` (`why`) and `docs/DECISIONS.md`, or hold the update back.
-4. The Python window is 3.11–3.14 because `cadquery-ocp` ships wheels for those. `launch/portable.sh` and the `.bat` install 3.12.
+4. The Python window is 3.11–3.14 because `cadquery-ocp-novtk` ships wheels for those. Do not go back to the full `cadquery-ocp`: it adds VTK (~640 MB, unused). Nothing in `tostep/` may import matplotlib either (`tests/test_pip_even_odd.py` checks). `launch/portable.sh` and the `.bat` install 3.12.
 
 ## Refreshing the copied libraries
 `tostep/plugins/image2step/imagetosketch/` is the ImageToSketch library: `python tools/sync_imagetosketch.py <checkout>`; never edit it here.

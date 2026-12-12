@@ -21,7 +21,7 @@ classifiers = [
   "Topic :: Scientific/Engineering",
 ]
 dependencies = [
-  "cadquery-ocp>=8.0,<9",
+  "cadquery-ocp-novtk>=8.0,<9",
   "trimesh>=4.0",
   "numpy",
   "scipy>=1.10",

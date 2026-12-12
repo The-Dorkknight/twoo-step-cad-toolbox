@@ -55,7 +55,9 @@ goto fail
 fc /b "%ROOT%requirements.txt" "%RT%\req.txt" >nul 2>&1
 if not errorlevel 1 goto run
 call :get_uv || goto fail
-echo Installing libraries - about 500 MB the first time, 1.5 GB on disk. Please wait...
+echo Installing libraries - about 200 MB the first time, under 1 GB on disk. Please wait...
+REM 0.12.7: cadquery-ocp (with VTK, ~640 MB unused) became cadquery-ocp-novtk; both install the same OCP folder, so an older copy goes first.
+"%RT%\uv.exe" pip uninstall --python "%PY%" --system --break-system-packages cadquery-ocp vtk matplotlib >nul 2>&1
 "%RT%\uv.exe" pip install --python "%PY%" --system --break-system-packages -r "%ROOT%requirements.txt"
 if errorlevel 1 goto lib_fail
 copy /y "%ROOT%requirements.txt" "%RT%\req.txt" >nul

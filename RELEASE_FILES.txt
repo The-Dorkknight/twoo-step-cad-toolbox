@@ -98,6 +98,7 @@ docs/research/COMBINING.md
 docs/research/CONE_RECOGNITION.md
 docs/research/COONS_FILL.md
 docs/research/CYLINDER_WITNESS.md
+docs/research/DEPENDENCY_DIET.md
 docs/research/DIAGNOSTIC_CODE.md
 docs/research/EASY_FIRST.md
 docs/research/EFFICIENCY.md
@@ -252,6 +253,7 @@ tests/test_ladder.py
 tests/test_lathe_sections.py
 tests/test_loft_picker.py
 tests/test_meshfix.py
+tests/test_pip_even_odd.py
 tests/test_potato_ceiling.py
 tests/test_power_and_dense.py
 tests/test_presets.py
@@ -307,6 +309,7 @@ tostep/core/manifest.py
 tostep/core/meshnp.py
 tostep/core/params.py
 tostep/core/perf.py
+tostep/core/pip_even_odd.py
 tostep/core/powerinfo.py
 tostep/core/preview3d.py
 tostep/core/registry.py

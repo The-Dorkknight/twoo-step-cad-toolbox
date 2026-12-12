@@ -8,7 +8,7 @@
 - **Never:** touches your system Python, installs system-wide, edits your CAD files, or sends your models anywhere. The optional Install tab copies a plug-in folder into FreeCAD's / Fusion's user folder (and a menu entry on Linux) only when you click its button.
 
 ## Pipeline (Smooth surfaces mode)
-Python is only the conductor; the heavy geometry is done by compiled libraries (OpenCASCADE via `cadquery-ocp`, NumPy/SciPy, Shapely; OpenCV for the Image → STEP tab).
+Python is only the conductor; the heavy geometry is done by compiled libraries (OpenCASCADE via `cadquery-ocp-novtk`, NumPy/SciPy, Shapely; OpenCV for the Image → STEP tab).
 1. Load and clean the mesh (triangles turned to agree with their neighbours by `tostep/plugins/mesh2step/meshfix.py`, holes filled); choose a tolerance from the part size.
 2. Find flat regions (planes) and sharp-edge creases.
 3. Split the rest into smooth components; fit cylinders/spheres (RANSAC) and planes.

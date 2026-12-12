@@ -65,3 +65,10 @@ plug-in folder into `plugins/`, which the same registry scans. No hooks, no load
 ## D14 · 2026-10-29 · The name is "Twoo STEP CAD Toolbox"
 **Decided:** by the author: a play on *to*, *two* and *too*, representing the all-in-one approach. Display name `Twoo STEP CAD Toolbox`, repository `twoo-step-cad-toolbox`, start files `Twoo STEP CAD Toolbox (Mac).command` / `(Windows).bat` / `twoo-step-cad-toolbox-linux.sh`. (It was briefly "To STEP CAD Toolbox" in drafts.)
 **Deliberately not renamed:** the Python package `tostep`, the environment variables `TOSTEP_*`, the CAD add-in id `TOSTEP`, the `tostep` console command and the diagnostic format. They are short, they are in saved diagnostic codes and CAD installs, and renaming them would break exactly what LTS_POLICY.md freezes.
+
+## D15 · 2026-12-11 · OpenCascade without VTK
+**Decided:** depend on `cadquery-ocp-novtk` (same `OCP` module) and replace matplotlib with a small NumPy module (`tostep/core/pip_even_odd.py`).
+**Why:** VTK was 638 MB of the 1.54 GB install and nothing uses it; the swap halves the download and keeps the engine, speed and results.
+**Costs:** one more package name to watch; the `-novtk` wheels must exist for each new Python version (checked: 3.11-3.14 on Windows, macOS, Linux x86-64/aarch64 for 8.0.1.1.0).
+**Not done:** a custom OpenCascade build, a slim OpenCV, the Arris (Rust) kernel and occt-wasm. They are written up in the research note; Arris lacks colours, plate filling and healing and was about 2x slower, and occt-wasm could not export STEP outside a browser.
+**Would change my mind:** `cadquery-ocp-novtk` stops being published, or a golden case moves.

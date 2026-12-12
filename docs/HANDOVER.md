@@ -1,7 +1,7 @@
 <!-- Required Notice: Copyright Matthew Armstrong (https://github.com/The-Dorkknight) -->
 <!-- Licensed under the PolyForm Noncommercial License 1.0.0. No warranty. -->
 
-# Handover: where the project stands (8 December 2026, 0.12.6-wip)
+# Handover: where the project stands (11 December 2026, 0.12.7-wip)
 
 Written at the end of a long working session so the next one can start from this file instead of the chat.
 What to build next: [TODO.md](../TODO.md). Everything below is in the CHANGELOG and the research notes in more detail.

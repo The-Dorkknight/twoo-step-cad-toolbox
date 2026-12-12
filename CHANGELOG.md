@@ -2,6 +2,23 @@
 
 Newest first. The release notes are cut from the section whose heading starts with the version number.
 
+## 0.12.7-wip — The "diet" (about half the download)
+
+Research note: `docs/research/DEPENDENCY_DIET.md`.
+
+- **Changed:** the OpenCascade package is now `cadquery-ocp-novtk` instead of `cadquery-ocp`. It is the same OpenCascade and the same
+  Python module (`import OCP`), built without VTK, a 3D-viewer library of about 640 MB that nothing in the toolbox ever used.
+  Measured on Linux x86-64: installed size about 1.54 GB -> 0.76 GB, download about 345 MB -> 186 MB. Same engine, so the same speed and the
+  same results (the golden gate is unchanged). Windows and macOS sizes were not measured.
+- **Fixed:** two places used `matplotlib` for one call (is this point inside this outline), but matplotlib was never listed. It only
+  arrived because VTK pulled it in, so an install without VTK would have crashed there. It is now `tostep/core/pip_even_odd.py`, which
+  gives the same answer as matplotlib for every point, including points exactly on an outline (2.6 million points compared, 0 differences).
+  On the large grids of the classic fitter it is about 150 times faster (700 x 700 points, 7,448 outline points: 6.1 s -> 0.04 s).
+- **Added:** `tests/test_pip_even_odd.py`, including a check that nothing in `tostep/` imports matplotlib.
+- **Changed:** the start files remove an old `cadquery-ocp`, `vtk` and `matplotlib` from the private `runtime/` folder before installing,
+  so an existing install gets smaller by itself on the next start (the first start after the update downloads about 190 MB once).
+- **Changed:** CI also installs `manifold3d`, which the two thread tests need (they failed without it before this release too).
+
 ## 0.12.6-wip — The "golf ball" fix (tape dispenser)
 
 Research note: `docs/research/GOLF_BALL.md` (paper D50, version 1.31).
