@@ -1,7 +1,7 @@
 /* Required Notice: Copyright Matthew Armstrong (https://github.com/The-Dorkknight)
    Licensed under the PolyForm Noncommercial License 1.0.0. No warranty.
-   Service worker: answers any request that is already in the downloaded-data cache from there, so the engine
-   starts without the network after the first download. Everything else goes to the network as usual. */
+   Service worker for every page under app/: answers a request from the downloaded-data cache when it is there, so the
+   engine starts without the network after the first download. Everything else goes to the network as usual. */
 const CACHE = "twoo-step-web-v1";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));

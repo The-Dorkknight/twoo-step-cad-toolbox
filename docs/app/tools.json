@@ -1,0 +1,30 @@
+{
+  "_note": "The browser pages' list of tools and what each one downloads. Package names are Pyodide's; wheels are fetched as files. Hardpoints is desktop-only.",
+  "pyodide": "0.29.3",
+  "base": "https://cdn.jsdelivr.net/pyodide/v0.29.3/full/",
+  "runtime": {"label": "Python runtime (Pyodide 0.29, Python 3.13)", "files": ["pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "python_stdlib.zip"]},
+  "labels": {"numpy": "NumPy", "scipy": "SciPy", "shapely": "Shapely (2D outlines)", "networkx": "NetworkX (graphs)",
+             "lxml": "lxml (3MF files)", "opencv-python": "OpenCV (image tracing)", "micropip": "micropip (installer)"},
+  "wheels": {
+    "ocp": {"label": "OpenCascade CAD kernel (OCP.wasm)", "url": "https://yeicor.github.io/OCP.wasm/cadquery-ocp/cadquery_ocp-7.9.3.0-cp313-cp313-pyodide_2025_0_wasm32.whl", "mb": 110},
+    "trimesh": {"label": "trimesh (meshes)", "pypi": "trimesh", "mb": 1}
+  },
+  "optional": {"index": "wheels/index.json", "labels": {"pyfqmr": "pyfqmr (mesh reduction, makes big meshes faster)", "mapbox_earcut": "mapbox-earcut (flat-face clean-up)"}},
+  "tools": [
+    {"id": "mesh2step", "page": "stl2step/", "title": "STL → STEP", "short": "STL → STEP", "accept": ".stl,.obj,.ply,.3mf,.off",
+     "blurb": "Rebuild a mesh as a real CAD solid: planes, cylinders, spheres and smooth surfaces.",
+     "packages": ["numpy", "scipy", "shapely", "networkx", "lxml"], "wheels": ["trimesh", "ocp"], "optional": ["pyfqmr", "mapbox_earcut"]},
+    {"id": "jetwash", "page": "jetwash/", "title": "Jetwash", "short": "Jetwash", "accept": ".step,.stp,.stl,.obj,.ply,.3mf,.off",
+     "blurb": "Clean slivers, tiny steps, specks and pin-holes out of a STEP file.",
+     "packages": ["numpy", "scipy"], "wheels": ["trimesh", "ocp"], "optional": []},
+    {"id": "cad2step", "page": "cad2step/", "title": "CAD → STEP", "short": "CAD → STEP", "accept": ".igs,.iges,.brep,.brp,.stpz,.gz,.p21,.stp,.step",
+     "blurb": "Turn IGES, BREP and zipped STEP files into a clean solid STEP.",
+     "packages": ["numpy", "scipy"], "wheels": ["trimesh", "ocp"], "optional": []},
+    {"id": "image2step", "page": "image2step/", "title": "Image → STEP", "short": "Image → STEP", "accept": ".png,.jpg,.jpeg,.bmp,.tif,.tiff,.webp",
+     "blurb": "Trace a photo or drawing of a flat part into lines, arcs and splines, flat or with a thickness.",
+     "packages": ["numpy", "scipy", "opencv-python"], "wheels": ["trimesh", "ocp"], "optional": []},
+    {"id": "scad2step", "page": "scad2step/", "title": "OpenSCAD → STEP", "short": "OpenSCAD → STEP", "accept": ".csg",
+     "blurb": "Rebuild an OpenSCAD model as exact CAD. In the browser it takes a .csg file (OpenSCAD: File → Export → Export as CSG).",
+     "packages": ["numpy", "scipy"], "wheels": ["trimesh", "ocp"], "optional": []}
+  ]
+}

@@ -60,3 +60,40 @@ the wheels and OpenCascade in WebAssembly have not been run. Things that may go 
 
 Not a replacement for the desktop app: a try-before-you-install page and a way to convert a small part on a computer you cannot install
 things on (a locked-down work PC). The plug-in contract is unchanged; only mesh2step is packed for now.
+
+## 0.13: every tool, its own page
+
+*12 December 2026.* First report from a real run: on an i5 laptop with 8 GB, STL → STEP was at 20 % after 200 s, with the battery at
+15 % and power saving on. Plugged in it went faster. So it works; it is slow; and battery saving makes it much slower (the pages now say so
+when the computer is on battery).
+
+**Layout.** `app/` is a hub with a tab bar; each tool is its own page (`app/stl2step/`, `app/jetwash/`, `app/cad2step/`,
+`app/image2step/`, `app/scad2step/`), all sharing one download cache, one service worker and one engine script. Hardpoints is left out
+(a proof of concept; desktop only). Each page has its own warning window that lists what that tool installs, with sizes measured from
+the servers, and marks the parts another tool already downloaded. A tool whose parts are all here starts without asking.
+
+**What each tool downloads** (checked by running each tool from the packed bundle with every other library blocked):
+
+| Tool | Pyodide packages | Wheels |
+|---|---|---|
+| STL → STEP | NumPy, SciPy, Shapely, NetworkX, lxml | trimesh, OpenCascade (+ pyfqmr, mapbox-earcut if built) |
+| Jetwash | NumPy, SciPy | trimesh, OpenCascade |
+| CAD → STEP | NumPy, SciPy | trimesh, OpenCascade |
+| Image → STEP | NumPy, SciPy, OpenCV | trimesh, OpenCascade |
+| OpenSCAD → STEP | NumPy, SciPy | trimesh, OpenCascade |
+
+OpenCascade is by far the largest part and is shared, so the second tool usually costs a few MB.
+
+**OpenSCAD.** The plug-in needs the OpenSCAD program only to turn a .scad into a .csg; from a .csg it builds the solid itself. So the
+browser page takes .csg files (OpenSCAD: File → Export → Export as CSG). Tested here with programs blocked.
+
+**Speed, what was done and what it can't fix.**
+- One core and WebAssembly: several times slower than the desktop on the same machine. Not fixable from here.
+- Mesh reduction was missing (pyfqmr has no browser build), so Draft and Quick fitted the full mesh. The Publish workflow now builds
+  pyfqmr (and mapbox-earcut) for Pyodide; untested until the next push.
+- The browser starts on Draft (time budget 60 s for the fitting passes; reduction over 50,000 triangles when pyfqmr is there).
+- The page shows where the time went (engine start, job, preview), so the next report says which part was slow.
+- Each tool page starts its own engine (one page = one Python). Moving between tools costs a restart; the download is not repeated.
+
+**The 3D preview** is the desktop viewer, moved into its own file, with touch added. The worker makes the preview data with
+`tostep/core/preview3d.py`, as the desktop does.

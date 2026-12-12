@@ -143,4 +143,8 @@ must finish on a 7th-gen i3 with a heartbeat, options that change geometry are o
 - [ ] Real download size: the page shows the measured total; put the number it shows into the warning text (now "about 200 MB").
 - [ ] A shared home for the wheels (the OCP.wasm site is someone else's): copy the wheel into a GitHub release of this repo once it works.
 - [ ] Threads: Pyodide has none, so the engines run one core. Consider an optional `crossOriginIsolated` build later.
-- [ ] Add the 3D preview (the desktop page's viewer) to the browser page.
+- [x] Add the 3D preview (the desktop page's viewer) to the browser page (0.13.0).
+- [ ] Check the Publish run's "Browser builds of the optional speed-ups" step: did pyfqmr build for Pyodide 0.29? (the page says "Speed-ups loaded: pyfqmr" when it did).
+- [ ] Time Draft on a real part with and without pyfqmr, plugged in; put the numbers in IN_THE_BROWSER.md.
+- [ ] OpenSCAD in the browser: openscad-wasm would let a .scad be dropped directly (a separate, bigger download).
+- [ ] Pages themselves are not kept offline (only the downloads are); add the page files to the cache if offline use matters.

@@ -60,6 +60,26 @@ jobs:
         with:
           enablement: true
         continue-on-error: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      # The browser pages' optional speed-ups (docs/research/IN_THE_BROWSER.md): pyfqmr (mesh reduction before fitting, the big
+      # one for scans) and mapbox-earcut, built for Pyodide 0.29 and published with the pages in app/wheels/ (index.json lists them).
+      # Best effort: if a build fails the pages still publish, and the tools simply run without that speed-up.
+      - name: Browser builds of the optional speed-ups
+        continue-on-error: true
+        env:
+          CIBW_PLATFORM: pyodide
+          CIBW_BUILD: "cp313-*"
+          CIBW_PYODIDE_VERSION: "0.29.3"
+          CIBW_TEST_SKIP: "*"
+        run: |
+          python -m pip install "cibuildwheel>=3.1"
+          mkdir -p wasm-src wasm-x docs/app/wheels
+          python -m pip download --no-deps --no-binary=:all: pyfqmr mapbox-earcut -d wasm-src
+          for t in wasm-src/*.tar.gz; do tar xzf "$t" -C wasm-x; done
+          for d in wasm-x/*/; do python -m cibuildwheel "$d" --output-dir docs/app/wheels || echo "could not build $d"; done
+          python tools/build_web_app.py --wheel-index
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs

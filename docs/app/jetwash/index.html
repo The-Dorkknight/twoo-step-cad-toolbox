@@ -1,0 +1,69 @@
+<!doctype html>
+<!-- Required Notice: Copyright Matthew Armstrong (https://github.com/The-Dorkknight)
+     Licensed under the PolyForm Noncommercial License 1.0.0. No warranty.
+     Written by tools/build_web_app.py from docs/app/common/tool_page.html: edit the template, not this page. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jetwash · Twoo STEP CAD Toolbox</title>
+<link rel="icon" href="../../images/favicon-64.png"><link rel="stylesheet" href="../common/style.css">
+</head><body data-root="../" data-tool="jetwash">
+<div class="wip">WORK IN PROGRESS · runs in your browser, nothing is uploaded</div>
+<div class="w">
+<header><img src="../../images/icon-512.png" alt=""><div><h1 id="ttitle">Jetwash</h1><p id="tblurb"></p></div></header>
+<nav id="tabs" aria-label="Tools"></nav>
+<div id="battery" class="hint" hidden></div>
+
+<div id="declined" class="card" hidden>
+  <h3 style="margin-top:0">Nothing was downloaded.</h3>
+  <p>That is fine. The desktop version does the same job and needs no browser download.</p>
+  <div class="row"><a class="btn" href="https://github.com/The-Dorkknight/twoo-step-cad-toolbox/releases">Get the desktop version</a>
+  <button class="btn o" id="again">I changed my mind</button></div>
+</div>
+
+<div id="loading" class="card" hidden>
+  <div class="row"><span class="big" id="lpct">0%</span><div><b id="ltitle">Downloading</b><div class="mut small" id="lsub"></div></div></div>
+  <div class="bar" id="lbar"><i></i></div>
+  <div class="mut small" id="ltime"></div>
+  <div class="row" style="margin-top:10px"><button class="btn o" id="lcancel" hidden>Stop</button></div>
+  <div id="lerr" hidden style="color:var(--bad);margin-top:10px"></div>
+</div>
+
+<div id="tool" hidden>
+  <div class="card">
+    <div class="dz" id="dz"><b>Drop a file here</b><div class="mut small">or click to choose one · <span id="dzaccept"></span></div>
+      <input type="file" id="file" hidden></div>
+    <div id="fileinfo" class="mut small" style="margin-top:8px"></div>
+    <div class="presets" id="presets" hidden></div>
+    <details id="optswrap" open><summary>Settings</summary><div class="opts" id="opts"></div>
+      <details id="advwrap"><summary>Advanced</summary><div class="opts" id="optsadv"></div></details></details>
+    <div class="row" style="margin-top:8px"><button class="btn" id="go" disabled>Run</button><span class="mut small" id="speedups"></span></div>
+  </div>
+  <div class="card" id="runcard" hidden>
+    <div class="row"><b id="rtitle">Working…</b><span class="mut small" id="relapsed"></span></div>
+    <div class="bar" id="rbar"><i></i></div>
+    <div id="result" hidden class="row" style="margin:8px 0"><a class="btn" id="dl">Download STEP</a></div>
+    <div id="viewwrap" hidden>
+      <div class="viewer"><canvas id="gl"></canvas>
+        <div class="vbar"><button id="vres" class="on">Result</button><button id="vmesh">Original</button></div>
+        <div class="vinfo" id="vinfo"></div></div>
+      <div class="legend"><span><i style="background:#5c8cf2"></i>flat</span><span><i style="background:#54c773"></i>round</span><span><i style="background:#d1d4db"></i>smooth (NURBS)</span><span><i style="background:#33363d"></i>kept as mesh triangles</span><span class="mut">drag to turn · right-drag or two fingers to move · wheel or pinch to zoom · double-click to reset</span></div>
+    </div>
+    <table id="times" style="margin-top:12px"></table>
+    <details><summary>Log</summary><pre id="log"></pre></details>
+  </div>
+</div>
+
+<div class="card small mut"><span id="storeinfo"></span> <button class="btn o s" id="wipe">Remove downloaded data</button></div>
+<footer>Python and OpenCascade run as WebAssembly inside this tab: slower than the desktop version, one CPU core, and the memory a tab is given. Big scans belong on the desktop. Source-available, non-commercial (PolyForm Noncommercial 1.0.0). <a href="https://github.com/The-Dorkknight/twoo-step-cad-toolbox">Source</a></footer>
+</div>
+
+<div id="gate" hidden><div class="win" role="dialog" aria-modal="true" aria-labelledby="gtitle">
+  <h2 id="gtitle">Download?</h2>
+  <p>This page runs the real tool inside your browser, so it has to download it first. It installs:</p>
+  <table><tbody id="gdeps"></tbody></table>
+  <p><b id="gtotal"></b></p>
+  <p class="small">About 200 MB the first time, plus the libraries it depends on (all listed above). Leave about <b>1 GB</b> of disk free. Parts shared with other tools are downloaded once; next time it starts straight away. You can remove it at any time.</p>
+  <p class="mut small" id="gquota"></p>
+  <div class="row"><button class="btn" id="gyes">Yes, download</button><button class="btn o" id="gno">No</button></div>
+</div></div>
+<script src="../common/engine.js"></script><script src="../common/viewer.js"></script><script src="../common/tool.js"></script>
+</body></html>

@@ -2,6 +2,30 @@
 
 Newest first. The release notes are cut from the section whose heading starts with the version number.
 
+## 0.13.0-wip — The browser toolbox: one page per tool, each with its own download list, and a 3D preview
+
+Research note: `docs/research/IN_THE_BROWSER.md` (section "0.13: every tool, its own page").
+
+- **Changed:** `docs/app/` is now a hub (`app/`) with a tab bar, and every tool has its own page: `app/stl2step/`, `app/jetwash/`,
+  `app/cad2step/`, `app/image2step/`, `app/scad2step/`. Each tab opens that tool's page. **Hardpoints stays desktop-only.**
+- **Added: each tool's warning window lists what it installs** (Python runtime, NumPy, SciPy, OpenCascade, OpenCV, ...), the size
+  of each part measured from the server, and which parts are already here because another tool downloaded them. Yes / No as before;
+  No is remembered per tool. A tool whose parts are all here starts with no question at all.
+- **Added: the 3D preview**, the desktop page's viewer (same colours: flat, round, smooth, kept facets), with Result / Original for
+  mesh inputs, and touch: two fingers to move and pinch to zoom.
+- **Added:** settings come from each plug-in's own manifest (Advanced folded away); STL → STEP keeps its preset buttons and
+  starts on **Draft** in the browser. "Where the time went": engine start, the job, the preview, and the total.
+- **Added:** a hint when the computer is on battery (battery saving made a test run several times slower).
+- **Added:** OpenSCAD → STEP takes a **.csg** file in the browser (OpenSCAD: File → Export → Export as CSG); a .scad needs the
+  OpenSCAD program, so the page says how to make the .csg instead.
+- **Added (CI, untested):** the Publish workflow builds **pyfqmr** and **mapbox-earcut** for Pyodide with cibuildwheel and publishes
+  them in `app/wheels/`. pyfqmr brings back mesh reduction in the browser, so Draft and Quick shrink big meshes before the slow fitting
+  again. If the build fails the pages still publish and the tools run without it; the page shows "Speed-ups loaded: ..." when they load.
+- **Fixed:** a new release now replaces the cached toolbox code (`tostep.zip?v=<version>`); before, the old copy would have been kept.
+- **Tests:** `tests/test_web_app.py`: every web tool converts from the packed bundle with **only the libraries its page downloads**
+  (the rest blocked, no threads, no processes); hub, per-tool warning (rows, sizes, already-here), download, presets, preview drawn
+  in WebGL from a real STEP's preview data, second tool asks only for its own part, No per tool, removal.
+
 ## 0.12.9-wip — Windows CI fix (from the "Build fixes board")
 
 - **Fixed:** the Windows leg of CI went red at "Contract tests (seconds)": `tests/test_contract.py`
