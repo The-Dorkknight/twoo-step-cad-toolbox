@@ -2,6 +2,36 @@
 
 Newest first. The release notes are cut from the section whose heading starts with the version number.
 
+## 0.12.9-wip — Windows CI fix (from the "Build fixes board")
+
+- **Fixed:** the Windows leg of CI went red at "Contract tests (seconds)": `tests/test_contract.py`
+  (`test_page_scripts_are_valid_javascript`) ran the Unix command `which node`, which Windows does not have, so it raised
+  `FileNotFoundError` instead of skipping. It now uses `shutil.which("node")`. Found by reading the test (the board's diagnosis);
+  Linux was already green and Windows was not run here, so if the leg is still red, the next failing step is the next thing to fix.
+- **Added:** `python tools/build_web_app.py --check` (exit 1 when `docs/app/tostep.zip` is stale; line endings ignored so a Windows checkout
+  passes) and a CI step that runs it, so the browser page can never ship an old converter. `tests/test_web_app.py` uses the same check.
+
+## 0.12.8-wip — The toolbox in your browser (github.io), first build
+
+Research note: `docs/research/IN_THE_BROWSER.md`. The page is `docs/app/` (published with the project page as `.../app/`).
+
+- **Added:** a web app that runs the converter inside the browser tab (Python and OpenCascade as WebAssembly through Pyodide and
+  OCP.wasm; nothing is uploaded). Drop an STL/OBJ/PLY/3MF, pick Draft / Quick / Standard / Fine, get a STEP file.
+- **Added: the warning window.** Before anything is downloaded the page says it will download about 200 MB plus the libraries it
+  depends on and use about 1 GB of disk, with **Yes, download** and **No**. Yes shows a progress bar (real bytes, speed, time left, Stop
+  and Resume; a failed file is retried). No downloads nothing, is remembered, and offers the desktop version or "I changed my mind".
+  A second visit asks nothing and downloads nothing (a service worker serves the kept copy, so it also starts offline);
+  "Remove downloaded data" frees the space again.
+- **Added:** `docs/app/shims/rtree/`, a small stand-in for the `rtree` package (needs a native library that does not exist in the
+  browser). trimesh's nearest-point and ray searches need it; same answers as the real package on 3,000 points and 50 rays (0 differences).
+- **Added:** `docs/app/web_entry.py` (the one function the page calls; says no to threads, psutil and the optional native modules up
+  front), `tools/build_web_app.py` (packs `docs/app/tostep.zip`, 320 KB: core and mesh2step without the desktop-only parts).
+- **Tests:** `tests/test_web_app.py`: dialog text, Yes with a monotonic progress bar and a filled cache, no second download, remove,
+  No remembered, the bundle converting a cylinder with browser limits, the committed zip current, the rtree stand-in against the real one.
+- **Not tested (cannot be, here):** the real engine in a browser. The build machine cannot reach the CDNs (jsDelivr, PyPI files, the
+  OCP.wasm site). See the research note for what is assumed and the first things to check on a real page.
+- Home page: "Try it in your browser" button.
+
 ## 0.12.7-wip — The "diet" (about half the download)
 
 Research note: `docs/research/DEPENDENCY_DIET.md`.

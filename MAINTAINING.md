@@ -23,6 +23,7 @@ version has `wip`. Full list and why: [LTS_POLICY.md](LTS_POLICY.md).
 | `python -m pytest tests/test_contract.py` | manifests, registry, parameter rules, import layers, headers, the page's assembly, the CAD command promise, command-line flags the CAD bridge uses | seconds |
 | `python -m pytest tests/test_cad_adapters.py` | the FreeCAD/Fusion files import and register their commands (stand-ins only) | seconds |
 | `python -m pytest tests/test_browser.py` | the generated page in headless Chromium: no script errors, a file dropped on a tab runs a job (needs Playwright; skipped without) | ~15 s |
+| `python -m pytest tests/test_web_app.py` | the browser page `docs/app/`: the download warning (Yes / No), the progress bar, a second visit not downloading again, the converter bundle converting with browser limits (no threads, psutil or rtree). After changing anything under `tostep/core` or `tostep/plugins/mesh2step`, run `python tools/build_web_app.py` to refresh `docs/app/tostep.zip` (the test fails while it is stale) | ~10 s |
 | `python -m pytest tests` | everything above plus the ported 0.10.2 suite: converters, engines, hardpoints, SCAD (OpenSCAD tests skip without it), images, diagnostic code, jetwash, the web server with real workers | ~5 min |
 | `python tools/golden.py` | the **release gate**: nine fixed parts must stay inside written limits | ~1 min |
 | `python tools/bench.py a.stl b.stl --engines classic ladder` | numbers for any meshes, to judge a change by | varies |

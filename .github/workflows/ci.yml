@@ -36,6 +36,8 @@ jobs:
       - name: Install a browser for the page test (Linux only; the test skips without one)
         if: runner.os == 'Linux'
         run: python -m playwright install --with-deps chromium
+      - name: The in-browser app (docs/app) matches the source
+        run: python tools/build_web_app.py --check
       - name: Contract tests (seconds)
         run: python -m pytest tests/test_contract.py tests/test_cad_adapters.py -q
       - name: Whole test suite

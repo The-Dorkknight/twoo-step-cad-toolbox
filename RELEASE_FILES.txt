@@ -29,6 +29,14 @@ docs/HANDOVER.md
 docs/KNOWN_LIMITATIONS.md
 docs/MIGRATING_FROM_STL2STEP.md
 docs/PLUGIN_CONTRACT.md
+docs/app/app.js
+docs/app/index.html
+docs/app/shims/rtree/__init__.py
+docs/app/shims/rtree/index.py
+docs/app/sw.js
+docs/app/tostep.zip
+docs/app/web_entry.py
+docs/app/worker.js
 docs/guide/cad-plugins.md
 docs/guide/diagnostic-code.md
 docs/guide/engines.md
@@ -109,6 +117,7 @@ docs/research/GHOST_CAT.md
 docs/research/GOLF_BALL.md
 docs/research/IMPROVEMENTS_0_10.md
 docs/research/INTEL_GPU.md
+docs/research/IN_THE_BROWSER.md
 docs/research/LADDER_PLACEMENT.md
 docs/research/LESSONS_FROM_UNSLICE.md
 docs/research/LOFT_BENCH.md
@@ -279,12 +288,14 @@ tests/test_texture.py
 tests/test_tidy.py
 tests/test_voids.py
 tests/test_volume_guard.py
+tests/test_web_app.py
 tests/test_witness.py
 tools/bench.py
 tools/blindspots.py
 tools/build_cad_packages.py
 tools/build_paper_pdf.py
 tools/build_quadriflow.py
+tools/build_web_app.py
 tools/cad_features.py
 tools/golden.py
 tools/guard_matrix.py

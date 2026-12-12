@@ -11,6 +11,7 @@ computer. They need no heavy conversion, so they run in seconds.
 import ast
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -262,7 +263,7 @@ class Page(unittest.TestCase):
         self.assertIn("WORK IN PROGRESS", html)
 
     def test_page_scripts_are_valid_javascript(self):
-        node = subprocess.run(["which", "node"], capture_output=True, text=True).stdout.strip()
+        node = shutil.which("node")                       # (0.12.9) Windows has no `which` command
         if not node:
             self.skipTest("node is not installed")
         from tostep.frontends.web import server

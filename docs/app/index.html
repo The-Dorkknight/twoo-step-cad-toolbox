@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Twoo STEP CAD Toolbox · in your browser</title>
+<link rel="icon" href="../images/favicon-64.png">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2230;--mut:#5d6778;--acc:#2f6fed;--ok:#1a9d57;--bad:#c93b3b;--line:#dfe3ea}
+@media (prefers-color-scheme:dark){:root{--bg:#14171d;--card:#1d222b;--ink:#e8ebf1;--mut:#9aa4b5;--line:#2c3340}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+.wip{background:#b7791f;color:#fff;text-align:center;font-weight:700;padding:8px 12px}
+.w{max-width:820px;margin:0 auto;padding:0 16px 60px}
+header{display:flex;gap:16px;align-items:center;padding:26px 0 8px}header img{width:64px;height:64px;border-radius:14px}
+header h1{margin:0;font-size:28px}header p{margin:2px 0 0;color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:16px 0}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:9px;padding:10px 20px;font:inherit;font-weight:650;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.o{background:transparent;color:var(--acc);border:1px solid var(--acc)}.btn:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.mut{color:var(--mut)}.small{font-size:14px}
+.bar{height:16px;border-radius:9px;background:var(--line);overflow:hidden;margin:12px 0 6px}
+.bar>i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.bar.ok>i{background:var(--ok)}
+.big{font-size:40px;line-height:1}
+.dz{border:2px dashed var(--line);border-radius:12px;padding:30px;text-align:center;cursor:pointer}
+.dz.on{border-color:var(--acc);background:rgba(47,111,237,.07)}
+.presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.presets label{border:1px solid var(--line);border-radius:10px;padding:10px;cursor:pointer;display:block}
+.presets input{display:none}.presets input:checked+span{color:var(--acc)}.presets label:has(input:checked){border-color:var(--acc);background:rgba(47,111,237,.07)}
+.presets b{display:block}
+pre{background:#0d1117;color:#c9d1d9;border-radius:10px;padding:12px;max-height:260px;overflow:auto;font-size:13px;white-space:pre-wrap;margin:10px 0 0}
+[hidden]{display:none!important}
+/* the download-warning window */
+#gate{position:fixed;inset:0;background:rgba(10,12,18,.62);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+#gate .win{background:var(--card);border-radius:16px;max-width:520px;width:100%;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+#gate h2{margin:0 0 8px}#gate ul{margin:8px 0 14px;padding-left:20px}
+footer{color:var(--mut);font-size:14px;margin-top:30px}
+</style></head><body>
+<div class="wip">WORK IN PROGRESS: runs in your browser, nothing is uploaded · first browser build</div>
+<div class="w">
+<header><img src="../images/icon-512.png" alt=""><div><h1>Twoo STEP CAD Toolbox</h1><p>STL → STEP in this browser tab. Your file never leaves your computer.</p></div></header>
+
+<div id="declined" class="card" hidden>
+  <h3 style="margin-top:0">Nothing was downloaded.</h3>
+  <p>That is fine. The desktop version does the same job and needs no browser download.</p>
+  <div class="row"><a class="btn" href="https://github.com/The-Dorkknight/twoo-step-cad-toolbox/releases">Get the desktop version</a>
+  <button class="btn o" id="again">I changed my mind</button></div>
+</div>
+
+<div id="loading" class="card" hidden>
+  <div class="row"><span class="big" id="lpct">0%</span><div><b id="ltitle">Downloading</b><div class="mut small" id="lsub"></div></div></div>
+  <div class="bar" id="lbar"><i></i></div>
+  <div class="mut small" id="ltime"></div>
+  <div class="row" style="margin-top:10px"><button class="btn o" id="lcancel">Stop</button></div>
+  <div id="lerr" hidden style="color:var(--bad);margin-top:10px"></div>
+</div>
+
+<div id="tool" hidden>
+  <div class="card">
+    <div class="dz" id="dz"><b>Drop an STL, OBJ, PLY or 3MF here</b><div class="mut small">or click to choose a file</div>
+      <input type="file" id="file" accept=".stl,.obj,.ply,.3mf,.off" hidden></div>
+    <div id="fileinfo" class="mut small" style="margin-top:8px"></div>
+    <div class="presets" id="presets"></div>
+    <div class="row"><label>Units <select id="units"><option>mm</option><option>inches</option><option>cm</option><option>m</option></select></label>
+      <button class="btn" id="go" disabled>Convert to STEP</button></div>
+  </div>
+  <div class="card" id="runcard" hidden>
+    <div class="row"><b id="rtitle">Working…</b><span class="mut small" id="relapsed"></span></div>
+    <div class="bar" id="rbar"><i></i></div>
+    <pre id="log"></pre>
+    <div id="result" hidden class="row" style="margin-top:12px"><a class="btn" id="dl">Download STEP</a></div>
+  </div>
+</div>
+
+<div class="card small mut" id="store" hidden>
+  <span id="storeinfo"></span> <button class="btn o" id="wipe" style="padding:4px 12px;margin-left:6px">Remove downloaded data</button>
+</div>
+<footer>Runs Python and OpenCascade as WebAssembly inside this tab. Slower than the desktop version, and limited to about one CPU core and the memory the browser gives a tab; big scans belong on the desktop. Source-available, non-commercial (PolyForm Noncommercial 1.0.0). <a href="https://github.com/The-Dorkknight/twoo-step-cad-toolbox">Source</a></footer>
+</div>
+
+<div id="gate" hidden><div class="win" role="dialog" aria-modal="true" aria-labelledby="gt">
+  <h2 id="gt">Download the converter?</h2>
+  <p>This page runs the real converter inside your browser. To do that it has to download it first:</p>
+  <ul>
+    <li><b>About 200 MB</b> to download, plus the libraries it depends on (they are counted in the progress bar).</li>
+    <li><b>About 1 GB</b> of disk space used in this browser while it is kept.</li>
+    <li>Downloaded <b>once</b>; next time it starts straight away, even offline. You can remove it again at any time.</li>
+  </ul>
+  <p class="mut small" id="gquota"></p>
+  <p class="mut small">Wi-Fi is better than mobile data. Your files are not uploaded anywhere.</p>
+  <div class="row"><button class="btn" id="gyes">Yes, download</button><button class="btn o" id="gno">No</button></div>
+</div></div>
+<script src="app.js"></script>
+</body></html>

@@ -1,13 +1,16 @@
 <!-- Required Notice: Copyright Matthew Armstrong (https://github.com/The-Dorkknight) -->
 <!-- Licensed under the PolyForm Noncommercial License 1.0.0. No warranty. -->
 
-# Handover: where the project stands (11 December 2026, 0.12.7-wip)
+# Handover: where the project stands (12 December 2026, 0.12.9-wip)
 
 Written at the end of a long working session so the next one can start from this file instead of the chat.
 What to build next: [TODO.md](../TODO.md). Everything below is in the CHANGELOG and the research notes in more detail.
 
 ## Version and checks
 
+* **0.12.9-wip** (12 Dec 2026): Windows CI fix: `which node` -> `shutil.which` in tests/test_contract.py; `build_web_app.py --check` + CI step. From the artifact "Build fixes board" (entry twoo-step-cad-toolbox).
+* **0.12.8-wip** (12 Dec 2026): browser build `docs/app/` (Pyodide + OCP.wasm, download warning with Yes/No and progress bar, service-worker cache, `web_entry.py`, rtree stand-in in `shims/`). The real engine in a browser has NOT been run (IN_THE_BROWSER.md). After editing core or mesh2step run `python3 tools/build_web_app.py` (a test fails while `docs/app/tostep.zip` is stale).
+* **0.12.7-wip** (11 Dec 2026): dependency diet: `cadquery-ocp-novtk`, `core/pip_even_odd.py` instead of matplotlib (DEPENDENCY_DIET.md).
 * **0.12.6-wip** (8 Dec 2026): golf-ball fix: `classic._stray_faces`, called from the round-trip `check` in `convert` after `_uncovered`; a round face read back from STEP away from the mesh (a sphere read back as the complement of its patch) is demoted to facets (GOLF_BALL.md).
 * **0.12.5-wip** (8 Dec 2026): Unslice bug report: `[web] joins`, kind lists for tab-less plug-ins (`build_page` `home_tab`), `[bodies] list/filter/own` (`bodies.list_for/filter_for/offered`), CLI body flags only where they work, budget/sewing/scan honesty (BUG_REPORT_UNSLICE.md).
 * **0.12.4-wip** (8 Dec 2026): bodies chosen before converting in every tool: `tostep/core/bodies.py` (`list_bodies`, `filter_file`), server `/api/bodies/start|state` and the job's `exclude`/`exclude_of` applied in `App._run` before the worker (scad2step excepted), app.js `bpMount`/`bpList`/`bpParams`, CLI `--list-bodies`/`--skip-body` in `run_plugin_command`; also fixed faceted multi-body `TopoDS::Solid` crash (BODIES_ALL_TOOLS.md).

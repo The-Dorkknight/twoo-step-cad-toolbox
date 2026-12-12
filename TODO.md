@@ -135,3 +135,12 @@ must finish on a 7th-gen i3 with a heartbeat, options that change geometry are o
 - [ ] Find why a sphere face closing around the pole is written so it reads back as the complement (fix the writer instead of demoting to facets, so the lip stays an exact sphere).
 - [ ] Make the final volume check act: with the volume guard on "warn", a +2,400 % volume still ships the STEP; consider "fallback" as the default when the volume is off by more than 5 %.
 - [ ] Keep the tape dispenser STL as a slow regression sample (100 s) outside the normal suite.
+
+## In the browser (0.12.8)
+
+- [ ] **First real run** of docs/app on github.io (Chrome): does `micropip.install` accept the OCP.wasm wheel, does `import OCP` work, does a cylinder convert? Send the page's log if not (the red text under the bar).
+- [ ] OCP.wasm is OpenCascade 7.9; the desktop app is tested on `cadquery-ocp` 8.x. Run the golden parts with 7.9 on a desktop first (`pip install "cadquery-ocp-novtk==7.9.3.1"`) to find any API difference before blaming the browser.
+- [ ] Real download size: the page shows the measured total; put the number it shows into the warning text (now "about 200 MB").
+- [ ] A shared home for the wheels (the OCP.wasm site is someone else's): copy the wheel into a GitHub release of this repo once it works.
+- [ ] Threads: Pyodide has none, so the engines run one core. Consider an optional `crossOriginIsolated` build later.
+- [ ] Add the 3D preview (the desktop page's viewer) to the browser page.
