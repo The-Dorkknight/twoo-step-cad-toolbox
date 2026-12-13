@@ -12,14 +12,16 @@ async function init(m) {
   say("Starting Python", 2);
   importScripts(m.base + "pyodide.js");
   py = await loadPyodide({ indexURL: m.base });
-  const names = m.packages.concat(["micropip"]);
-  for (let i = 0; i < names.length; i++) {
-    say("Loading " + names[i], 5 + Math.round(50 * i / names.length));
-    await py.loadPackage(names[i]);
-  }
-  say("Installing OpenCascade and trimesh", 60);
+  /* OpenCascade first: its 100 MB+ library needs one big free block of memory, which the other packages would fragment. */
+  say("Loading micropip", 4);
+  await py.loadPackage("micropip");
+  say("Installing OpenCascade and trimesh", 8);
   py.globals.set("WHEELS", py.toPy(m.wheels));
   await py.runPythonAsync("import micropip\nawait micropip.install(list(WHEELS), deps=False)");
+  for (let i = 0; i < m.packages.length; i++) {
+    say("Loading " + m.packages[i], 40 + Math.round(40 * i / m.packages.length));
+    await py.loadPackage(m.packages[i]);
+  }
   const loaded = [];
   for (const o of m.optional || []) {                         // speed-ups: used when they install, skipped when not
     say("Optional: " + o.name, 82);

@@ -248,6 +248,7 @@ class Pages(unittest.TestCase):
         return sum(v for k, v in Quiet.hits.items() if k.endswith(".bin"))
 
     def test_hub_lists_the_web_tools_and_not_hardpoints(self):
+        Quiet.hits.clear()
         ctx, p = self.page()
         p.goto(self.base + "index.html?mock=1")
         p.wait_for_selector("#card-mesh2step")
@@ -289,6 +290,10 @@ class Pages(unittest.TestCase):
         # settings: presets with Draft chosen; the manifest's settings filled in from it
         self.assertTrue(p.is_checked("#presets input[value=draft]"))
         self.assertEqual(p.input_value("#o-engine"), "ladder")
+        # the desktop's mode pictures and load / quality lights, one set per preset
+        self.assertEqual(p.locator("#presets svg").count(), 4)
+        self.assertEqual(p.locator("#presets .bb").count(), 4)
+        self.assertEqual(p.locator("#presets .bb u.r i.on").count(), 1 + 2 + 4 + 8)     # Draft, Quick, Standard, Fine lights (1,2,4,8 of 8)
         # run, then the preview
         p.set_input_files("#file", self.stl)
         p.click("#go")
@@ -325,6 +330,22 @@ class Pages(unittest.TestCase):
         p.wait_for_selector("#gate:not([hidden])", timeout=15000)
         self.assertEqual(p.evaluate("caches.open('twoo-step-web-v1').then(c => c.keys()).then(k => k.length)"), 0)
         self.assertEqual(p.errors, [])
+        ctx.close()
+
+    def test_a_second_open_page_waits_instead_of_running_out_of_memory(self):
+        ctx, p = self.page()
+        p.goto(self.base + "stl2step/?mock=1")
+        p.wait_for_selector("#gate:not([hidden])", timeout=15000)
+        p.click("#gyes")
+        p.wait_for_selector("#tool:not([hidden])", timeout=30000)
+        q = ctx.new_page()                                   # same browser, another tab: the engine is taken
+        q.goto(self.base + "stl2step/?mock=1")
+        q.wait_for_function("document.body.innerText.includes('Another Twoo page has the engine open')", timeout=15000)
+        self.assertIn("Close that tab", q.inner_text("body"))
+        p.close()                                            # closing the first frees it; reload starts
+        time.sleep(0.5)
+        q.reload()
+        q.wait_for_selector("#tool:not([hidden])", timeout=30000)
         ctx.close()
 
     def test_no_is_remembered_per_tool(self):

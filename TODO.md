@@ -148,3 +148,5 @@ must finish on a 7th-gen i3 with a heartbeat, options that change geometry are o
 - [ ] Time Draft on a real part with and without pyfqmr, plugged in; put the numbers in IN_THE_BROWSER.md.
 - [ ] OpenSCAD in the browser: openscad-wasm would let a .scad be dropped directly (a separate, bigger download).
 - [ ] Pages themselves are not kept offline (only the downloads are); add the page files to the cache if offline use matters.
+
+- [ ] Browser: confirm on a real laptop that moving between tool pages no longer runs out of memory (0.13.1); if not, try Pyodide's larger memory option or skip SciPy where unused.

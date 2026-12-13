@@ -21,7 +21,7 @@ nav#tabs a.on{color:var(--acc);background:var(--card);border:1px solid var(--lin
 .big{font-size:38px;line-height:1}
 .dz{border:2px dashed var(--line);border-radius:12px;padding:26px;text-align:center;cursor:pointer}
 .dz.on{border-color:var(--acc);background:rgba(47,111,237,.07)}
-.presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
+.presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
 .presets label{border:1px solid var(--line);border-radius:10px;padding:10px;cursor:pointer;display:block}
 .presets input{display:none}.presets label:has(input:checked){border-color:var(--acc);background:rgba(47,111,237,.07)}
 .presets b{display:block}
@@ -44,3 +44,12 @@ table{border-collapse:collapse;width:100%}td,th{padding:5px 6px;border-bottom:1p
 #gate .win{background:var(--card);border-radius:16px;max-width:560px;width:100%;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.4);max-height:92vh;overflow:auto}
 #gate h2{margin:0 0 6px}
 footer{color:var(--mut);font-size:14px;margin-top:26px}
+
+.presets label{display:flex;flex-direction:column;gap:6px}
+.presets .ph small{display:block}
+.presets .pic svg{width:100%;height:auto;display:block}
+.presets .pcap{display:grid;grid-template-columns:38% 1fr;gap:6px;font-size:11px;color:var(--mute)}
+.bb{display:grid;grid-template-columns:54px 1fr;gap:7px 8px;align-items:center;font-size:12px;color:var(--mute)}
+.bb u{display:flex;gap:2px;text-decoration:none}.bb i{flex:1;height:13px;border-radius:2px;background:#d9dde5}
+.bb u.r i.on{background:#e5392e;box-shadow:0 0 4px #e5392e99}.bb u.g i.on{background:#25b84a;box-shadow:0 0 4px #25b84a99}
+@media (prefers-color-scheme:dark){.bb i{background:#2c3340}}

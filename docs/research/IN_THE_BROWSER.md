@@ -97,3 +97,22 @@ browser page takes .csg files (OpenSCAD: File → Export → Export as CSG). Tes
 
 **The 3D preview** is the desktop viewer, moved into its own file, with touch added. The worker makes the preview data with
 `tostep/core/preview3d.py`, as the desktop does.
+
+
+## 0.13.1: one engine at a time
+
+Seen on a real laptop: a conversion worked, then opening another tool page (and even STL → STEP again) ended in
+`Failed to load dynamic library .../OCP.cpython-313-wasm32-emscripten.so ... InternalError: out of memory`.
+
+Why: each page runs its own Pyodide in its own worker. With OpenCascade loaded that is about 1 GB of WebAssembly memory. A browser caps a tab's
+WebAssembly memory, and the cap is shared pressure across tabs; the previous page's worker can still be alive while the next one starts
+(a second tab, or the page kept for the back button). Loading OCP needs one large block, so it fails first.
+
+What changed:
+- the engine is stopped when the page is left (`pagehide`);
+- a Web Lock (`twoo-engine`) allows one engine per browser; a second page retries for about 6 s (the old page is usually still closing), then tells the person to close the other tab;
+- OpenCascade is installed before NumPy, SciPy, Shapely and the rest, so it gets the big free block;
+- "out of memory" is shown with advice instead of a stack trace.
+
+Not verified here: the real memory numbers (no real Pyodide/OCP.wasm in this sandbox). If it still fails with only one Twoo tab open, the next step is to
+try the 4 GB memory limit flag in Pyodide or to drop SciPy for tools that do not need it.

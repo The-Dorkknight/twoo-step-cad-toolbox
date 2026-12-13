@@ -39,6 +39,27 @@
     const typ = q.type === "str" ? "text" : "number", step = q.type === "int" ? "1" : "any";
     return '<label title="' + help + '">' + q.name.replace(/_/g, " ") + ' <input type="' + typ + '" step="' + step + '" id="' + id + '" value="' + (q.default == null ? "" : q.default) + '"></label>';
   }
+
+  /* The little pictures and load / quality lights of the desktop app's STL → STEP buttons (tostep/plugins/mesh2step/ui/tab.js). */
+  function preBars(p, q) {
+    const seg = (x, c) => '<u class="' + c + '">' + [0, 1, 2, 3, 4, 5, 6, 7].map((i) => "<i" + (x > (i + .5) / 8 - .03 ? ' class="on"' : "") + "></i>").join("") + "</u>";
+    return '<div class="bb" title="Load on your computer ' + Math.round(p * 100) + "% · quality " + Math.round(q * 100) + '%"><span>Load</span>' + seg(p, "r") + "<span>Quality</span>" + seg(q, "g") + "</div>";
+  }
+  function prePic(kind) {            // flat face (left) and an organic bump (right): grey = the mesh, blue = what the STEP gets
+    const hy = (x) => 58 - 30 * Math.pow(Math.sin(Math.PI * (x - 76) / 80), 1.4) - 3 * Math.sin((x - 76) / 6);
+    const xs = []; for (let x = 76; x <= 156; x += 6.67) xs.push(x);
+    const pts = (l) => l.map((x) => x.toFixed(1) + "," + hy(x).toFixed(1)).join(" ");
+    const sm = (off, a, b) => { let d = ""; for (let x = a; x <= b + .01; x += 1) d += (d ? "L" : "M") + x.toFixed(1) + "," + (hy(x) - off).toFixed(1); return d; };
+    let org = "", note = "";
+    if (kind === "loose") { org = '<path d="' + sm(6, 76, 156) + '" stroke="var(--acc)" stroke-width="2.5" fill="none"/><path d="' + sm(6, 76, 156) + "L" + xs.slice().reverse().map((x) => x.toFixed(1) + "," + hy(x).toFixed(1)).join("L") + 'Z" fill="var(--acc)" opacity=".22"/>'; note = "up to 0.5 mm off"; }
+    else if (kind === "near") { org = '<path d="' + sm(2.5, 76, 156) + '" stroke="var(--acc)" stroke-width="2.5" fill="none"/>'; note = "up to 0.3 mm off"; }
+    else if (kind === "fit") { org = '<path d="' + sm(0, 76, 129) + '" stroke="var(--acc)" stroke-width="2.5" fill="none"/><polyline points="' + pts(xs.filter((x) => x >= 129)) + '" stroke="#3b3f47" stroke-width="2.5" fill="none"/>'; note = "facets where it can't fit"; }
+    else if (kind === "best") { org = '<path d="' + sm(0, 76, 156) + '" stroke="var(--acc)" stroke-width="2.5" fill="none"/>'; note = "2 fitters, best kept"; }
+    return '<div class="pic"><svg viewBox="0 0 160 66" aria-hidden="true"><rect x="6" y="22" width="56" height="36" fill="none" stroke="#9aa3b2" stroke-width="1"/>'
+      + '<line x1="6" y1="22" x2="62" y2="22" stroke="var(--acc)" stroke-width="3.5" stroke-linecap="round"/>'
+      + '<polyline points="' + pts(xs) + '" stroke="#9aa3b2" stroke-width="1" fill="none"/>' + xs.map((x) => '<circle cx="' + x.toFixed(1) + '" cy="' + hy(x).toFixed(1) + '" r="1.3" fill="#9aa3b2"/>').join("")
+      + org + '<line x1="76" y1="58" x2="156" y2="58" stroke="#9aa3b2" stroke-width="1"/></svg><div class="pcap"><span>flat faces: exact</span><span>organic: ' + note + "</span></div></div>";
+  }
   function buildOptions(d) {
     const basic = d.params.filter((q) => !q.advanced), adv = d.params.filter((q) => q.advanced);
     $("opts").innerHTML = basic.map(field).join("");
@@ -46,7 +67,7 @@
     $("advwrap").hidden = !adv.length;
     if (d.presets) {
       const box = $("presets"); box.hidden = false;
-      box.innerHTML = d.presets.map((p, i) => '<label title="' + p.line.replace(/"/g, "&quot;") + '"><input type="radio" name="pr" value="' + p.id + '"' + (p.id === "draft" ? " checked" : "") + "><b>" + p.name + '</b><small class="mut">' + p.tag + (p.id === "draft" ? " · best in a browser" : "") + "</small></label>").join("");
+      box.innerHTML = d.presets.map((p) => '<label title="' + p.line.replace(/"/g, "&quot;") + '"><input type="radio" name="pr" value="' + p.id + '"' + (p.id === "draft" ? " checked" : "") + '><div class="ph"><b>' + p.name + '</b><small class="mut">' + p.tag + (p.id === "draft" ? " · best in a browser" : "") + "</small></div>" + preBars(p.pq[0], p.pq[1]) + prePic(p.pic) + "</label>").join("");
       const apply = () => { const p = d.presets.find((x) => x.id === box.querySelector("input:checked").value); for (const [k, v] of Object.entries(p.settings)) { const el = $("o-" + k); if (!el) continue; if (el.type === "checkbox") el.checked = !!v; else el.value = v; } };
       box.onchange = apply; apply();
       $("optswrap").open = false;

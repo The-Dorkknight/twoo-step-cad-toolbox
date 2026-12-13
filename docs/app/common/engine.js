@@ -4,7 +4,7 @@
    progress bar, the engine worker, and the kept-data controls. One cache for all tools, so shared parts download once. */
 "use strict";
 const Twoo = (() => {
-  const APP_VERSION = "0.13.0-wip";
+  const APP_VERSION = "0.13.1-wip";
   const CACHE = "twoo-step-web-v1";                         // the same name as in sw.js
   const ROOT = new URL(document.body.dataset.root || "./", location.href).href;
   const MOCK = new URLSearchParams(location.search).get("mock");      // tests: made-up files, a stand-in engine
@@ -191,17 +191,37 @@ const Twoo = (() => {
     $("lcancel").hidden = true;
     const t0 = performance.now();
     const beat = setInterval(() => { $("ltime").textContent = "Working… " + Math.round((performance.now() - t0) / 1000) + " s (a slow or battery-saving computer can take a minute or two here)"; }, 1000);
-    return new Promise((resolve) => {
+    return new Promise(async (resolve) => {
+      /* One engine per browser at a time: each holds about a gigabyte. A second tab (or the page you just left, still closing)
+         must wait, or the browser runs out of memory loading OpenCascade ("InternalError: out of memory"). */
+      let release = null, haveLock = !navigator.locks;
+      for (let n = 0; n < 12 && !haveLock; n++) {
+        await new Promise((go) => navigator.locks.request("twoo-engine", { ifAvailable: true }, (lock) => {
+          if (!lock) { go(); return null; }
+          haveLock = true; go(); return new Promise((r) => { release = r; });
+        }));
+        if (!haveLock) { loadUI.stage("Waiting for another Twoo page to close", 1); await new Promise((r) => setTimeout(r, 500)); }
+      }
+      if (!haveLock) {
+        clearInterval(beat); loadUI.title("Another Twoo page has the engine open");
+        loadUI.error("Each tool engine needs about 1 GB of memory, and one is already running in another tab or window. Close that tab, then reload this page.");
+        return resolve(null);
+      }
       let up = false;
       const w = new Worker(MOCK ? ROOT + "mock/worker.js" : ROOT + "common/worker.js");
+      const stop = () => { try { w.terminate(); } catch (e) { /* gone */ } if (release) release(); };
+      addEventListener("pagehide", stop);                         // leaving the page frees the memory at once
+      const nice = (s) => /out of memory/i.test(s)
+        ? "The browser ran out of memory loading OpenCascade (about 1 GB is needed). Close other tabs and other Twoo pages, then reload this page. " + s
+        : s;
       w.onmessage = (e) => {
         const m = e.data;
         if (m.t === "stage") loadUI.stage(m.text, m.pct);
         else if (m.t === "ready") { up = true; clearInterval(beat); loadUI.show(false); resolve({ worker: w, ready: m, startSeconds: (performance.now() - t0) / 1000 }); }
-        else if (m.t === "error" && !up) { clearInterval(beat); loadUI.title("The engine did not start"); loadUI.error(m.s); resolve(null); }
+        else if (m.t === "error" && !up) { clearInterval(beat); loadUI.title("The engine did not start"); loadUI.error(nice(m.s)); stop(); resolve(null); }
         else onMessage(m);
       };
-      w.onerror = (e) => { clearInterval(beat); loadUI.title("The engine did not start"); loadUI.error(e.message || "worker error"); resolve(null); };
+      w.onerror = (e) => { clearInterval(beat); loadUI.title("The engine did not start"); loadUI.error(nice(e.message || "worker error")); stop(); resolve(null); };
       const c = cfg, wheels = groups.filter((g) => g.wheel).map((g) => g.files[0].url);
       const optional = groups.filter((g) => g.optional).map((g) => ({ name: g.optional, url: g.files[0].url }));
       w.postMessage({ t: "init", pid: t.id, base: c.base, packages: t.packages, wheels, optional, zip: (flat(groups).find((f) => f.url.includes("tostep.zip")) || { url: ROOT + "tostep.zip" }).url });

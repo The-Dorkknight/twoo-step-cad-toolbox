@@ -2,6 +2,20 @@
 
 Newest first. The release notes are cut from the section whose heading starts with the version number.
 
+## 0.13.1-wip — Browser: out-of-memory fix when moving between tools, and the STL → STEP mode pictures
+
+Research note: `docs/research/IN_THE_BROWSER.md` (section "0.13.1: one engine at a time").
+
+- **Fixed:** after one conversion, opening another tool (or STL → STEP again) failed with `Failed to load dynamic library OCP...so ... InternalError: out of memory`.
+  The page you left (or a second tab) still held its engine, about 1 GB, so there was no room for a second copy of OpenCascade.
+  Now: leaving a page stops its engine at once (`pagehide`); only one engine runs per browser at a time (a Web Lock), and a second page
+  waits a few seconds for the first to close, then says plainly "Another Twoo page has the engine open ... close that tab"; an out-of-memory error is
+  explained in words (close other tabs, reload). OpenCascade is also loaded first now, while memory is still in one piece, before NumPy/SciPy/etc.
+- **Added:** the STL → STEP page keeps the desktop's mode buttons: Draft, Quick, Standard, Fine, each with its picture (grey mesh, blue result,
+  flat faces exact, how far organic areas may sit off) and the red Load / green Quality lights. Same drawing code as the desktop tab.
+- **Fixed:** small dependencies fetched again on every launch. The service worker now keeps any engine file (Pyodide, OCP wheel, PyPI wheel) the first time it is fetched, even if the download list missed it, so a second launch fetches nothing. (Loading from the cache into memory still takes a moment each launch; that is not a download.)
+- **Tests:** mode pictures and lights; a second open page waits and then starts once the first is closed.
+
 ## 0.13.0-wip — The browser toolbox: one page per tool, each with its own download list, and a 3D preview
 
 Research note: `docs/research/IN_THE_BROWSER.md` (section "0.13: every tool, its own page").

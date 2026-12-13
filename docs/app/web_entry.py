@@ -63,7 +63,7 @@ def describe(pid):
                       for q in m.params if q.type in ("bool", "int", "float", "choice", "str")]}
     if pid == "mesh2step":
         from tostep.plugins.mesh2step import presets as P
-        out["presets"] = [dict(id=p["id"], name=p["name"], tag=p["tag"], line=p["line"], settings=P.settings(p["id"])) for p in P.PRESETS]
+        out["presets"] = [dict(id=p["id"], name=p["name"], tag=p["tag"], line=p["line"], pic=p["pic"], pq=p["pq"], settings=P.settings(p["id"])) for p in P.PRESETS]
     return json.dumps(out)
 
 
